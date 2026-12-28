@@ -1,0 +1,32 @@
+services:
+  studio-api:
+    build: .
+    container_name: ai-studio
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - /opt/top5-render:/opt/top5-render:ro
+      - /etc/top5-render/token:/etc/top5-render/token:ro
+      - /var/lib/n8n:/var/lib/n8n:ro
+      - studio-data:/opt/ai-studio/data
+    ports:
+      - "${TAILSCALE_IP:-100.97.201.97}:4100:8000"
+    networks:
+      - edge
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: edge
+
+volumes:
+  studio-data:
