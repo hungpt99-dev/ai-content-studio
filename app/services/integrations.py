@@ -74,9 +74,9 @@ def probe_media(path: str) -> dict[str, Any]:
         return {}
 
 
-def render_video(content_id: str, idempotency_key: str | None = None) -> RenderResult:
+def render_video(content_id: str, idempotency_key: str | None = None, scope: str = "full", operations: dict | None = None) -> RenderResult:
     """Submit a render to the existing renderer service (Bearer token, tailnet only)."""
-    payload = json.dumps({"content_id": content_id}).encode("utf-8")
+    payload = json.dumps({"content_id": content_id, "scope": scope, "operations": operations or {}}).encode("utf-8")
     req = urllib.request.Request(
         f"{RENDERER_URL}/render",
         data=payload,
@@ -124,7 +124,7 @@ def _sha256_file(path: str, chunk: int = 1 << 20) -> str:
 
 def n8n_trigger_render(content_id: str) -> dict[str, Any]:
     """Invoke the registered n8n pipeline orchestrator for the render stage."""
-    payload = json.dumps({"content_id": content_id}).encode("utf-8")
+    payload = json.dumps({"content_id": content_id, "scope": scope, "operations": operations or {}}).encode("utf-8")
     req = urllib.request.Request(
         f"{N8N_BASE_URL}{N8N_RENDER_WEBHOOK}",
         data=payload,

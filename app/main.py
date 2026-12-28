@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import FRONTEND_DIST
 from .db import SessionLocal, engine
 from .models import Base
-from .routers import auth, content, media, projects, prompts, review, social, system, workflows
+from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs
 from .services.integrations import n8n_recent_executions
 
 logging.basicConfig(level=logging.INFO)
@@ -47,6 +47,7 @@ app.include_router(workflows.router)
 app.include_router(media.router)
 app.include_router(social.router)
 app.include_router(system.router)
+app.include_router(render_jobs.router)
 
 
 @app.get("/api/health")

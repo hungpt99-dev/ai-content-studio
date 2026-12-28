@@ -48,6 +48,37 @@ services:
       retries: 12
       start_period: 30s
 
+  render-worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ai-studio-studio-api:${IMAGE_TAG:-latest}
+    command: ["python", "render_worker.py"]
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      RENDERER_URL: ${RENDERER_URL:?RENDERER_URL is required}
+      RENDERER_TOKEN_FILE: /etc/top5-render/token
+      RENDERS_DIR: /opt/top5-render/renders
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/media:/opt/ai-studio/data
+      - ${AI_STUDIO_RENDERS_DIR:-${AI_STUDIO_DATA_DIR}/renders}:/opt/top5-render/renders
+      - ${AI_STUDIO_N8N_DATA_DIR:-${AI_STUDIO_DATA_DIR}/n8n}:/var/lib/n8n:ro
+      - ${AI_STUDIO_TOKEN_DIR:-${AI_STUDIO_DATA_DIR}/renderer}:/etc/top5-render:ro
+    networks:
+      - ai-studio
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      studio-api:
+        condition: service_started
   postgres:
     image: postgres:16-alpine
     profiles: ["bundle"]

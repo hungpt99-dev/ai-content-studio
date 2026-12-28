@@ -451,6 +451,7 @@ write_env() {
 }
 
 schema_users() {
+"$ROOT/deploy/scripts/migrate-render-queue.sh" || true
   local output users
   output="$(
     compose run --rm --no-deps -T studio-api python - 2>&1 <<'PY'

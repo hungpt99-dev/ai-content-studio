@@ -520,6 +520,7 @@ class RenderJob(Base):
     __tablename__ = "render_jobs"
     __table_args__ = (
         Index("ix_render_job_content", "content_id", "created_at"),
+        Index("ix_render_job_status", "status", "next_attempt_at"),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -527,16 +528,26 @@ class RenderJob(Base):
     content_id = Column(UUID(as_uuid=True), ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False)
     content_version_id = Column(UUID(as_uuid=True), ForeignKey("content_versions.id"))
     template = Column(String(160))
+    scope = Column(String(32), default="full")  # full|video|hook|scene|verdict|cta|narration
+    operations = Column(JSON, default=dict)
     output_path = Column(Text)
     render_hash = Column(Text)
     duration_seconds = Column(Float)
     width = Column(Integer)
     height = Column(Integer)
     fps = Column(Integer)
-    status = Column(String(32), nullable=False, default="queued")  # queued|running|succeeded|failed
+    status = Column(String(32), nullable=False, default="queued")  # queued|running|succeeded|failed|cancelled
     qc_status = Column(String(32), default="not_run")
     qc_report = Column(JSON, default=dict)
     error = Column(Text)
+    attempt = Column(Integer, default=1, nullable=False)
+    max_attempts = Column(Integer, default=3, nullable=False)
+    next_attempt_at = Column(DateTime(timezone=True))
+    heartbeat_at = Column(DateTime(timezone=True))
+    progress = Column(Integer, default=0, nullable=False)
+    worker_id = Column(String(128))
+    queued_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    started_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     finished_at = Column(DateTime(timezone=True))
 

@@ -68,7 +68,8 @@ if ! lc_wait_ready; then
   if [[ "${RENDERER_MODE:-demo}" == "demo" ]] && docker image inspect "$PRE_RENDERER_TAG" >/dev/null 2>&1; then
     docker tag "$PRE_RENDERER_TAG" "$RENDERER_TAG"
   fi
-  compose up --no-build -d studio-api
+  "$ROOT/deploy/scripts/migrate-render-queue.sh" || true
+compose up --no-build -d studio-api
   if [[ "${PRODUCTION_MODE:-0}" == "1" ]]; then
     compose --profile production up --no-build -d caddy
   fi
