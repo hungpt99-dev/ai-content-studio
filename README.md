@@ -16,7 +16,7 @@ AI Content Studio is a multi-project control plane for AI short-video production
 
 **Control plane, not render engine.** The app stores orchestration state and calls the renderer/n8n services; it does not render video or publish to social platforms itself. Media uploads and generated assets live on the configured storage volumes; the database stores metadata, paths, and hashes.
 
-**Status.** Running and smoke-tested in the author's deployment (health, login, project/content pages, production queue, approval gate). A fresh generic deployment and live publishing are not verified; publishing is intentionally blocked until an adapter exists.
+**Status.** The control plane is implemented and smoke-tested (health, login, project/content pages, production queue, approval gate). The one-command installer, lifecycle scripts, bundled renderer placeholder, and Quick/External deployment paths are implemented and exercised on a scratch host (fresh install, rerun, update, backup/restore, stop/start, uninstall preserving data). Production HTTPS/Caddy, real publishing adapters, MCP, the native scheduler, analytics ingestion, API v1, partial regeneration, and remote worker scaling are not implemented or verified; see the status table and Known Limitations. The bundled renderer serves a deterministic placeholder video, not generative video.
 
 **Telemetry.** No update checks or telemetry are built in; the app calls only the renderer, n8n, and provider endpoints you configure.
 
@@ -24,41 +24,60 @@ AI Content Studio is a multi-project control plane for AI short-video production
 
 ## Install
 
-This service expects the surrounding homelab stack: PostgreSQL with the `studio` schema, a renderer, n8n, and a shared Docker network. It is not a zero-setup all-in-one image.
+## Install (one command)
 
-**Preferred path: Docker Compose** on the existing host.
+Requirements: Ubuntu/Debian (x86_64 or arm64), Docker Engine + Compose v2, about 2 GB RAM and 10 GB free disk (defaults; override with `--min-ram-mb`/`--min-disk-gb`), free app/n8n ports (defaults 8080/5678; override with `--app-port`/`--n8n-port`), and outbound image pulls. The installer detects the OS/arch, checks Docker/Compose/RAM/disk/ports, generates secrets into mode-600 files, creates data directories and the Docker network, builds/starts the stack, applies the schema/seed, waits for health, and prints the summary/URLs.
+
+Quick (bundled PostgreSQL, n8n, and deterministic renderer; no reverse proxy):
 
 ```bash
 git clone https://github.com/hungpt99-dev/ai-content-studio.git
 cd ai-content-studio
-cp .env.example .env
-chmod 600 .env
-# Edit .env: set the two keys, DATABASE_URL, renderer/n8n paths, and seed passwords.
-docker network create edge 2>/dev/null || true
-docker compose up -d
-docker exec ai-studio python -m app.seed
+./install.sh --profile quick --noninteractive
 ```
 
-**Alternative: run the API directly.** Use Python 3.12 with a reachable PostgreSQL, renderer, and n8n. The image and Compose path are the supported deployment; see [CONTRIBUTING.md](CONTRIBUTING.md#source-setup) for the source setup.
+Interactive:
 
-**Three-command path to the Control UI:**
+```bash
+./install.sh
+```
 
-1. `cp .env.example .env` and fill in secrets, `DATABASE_URL`, renderer/n8n paths, and seed passwords.
-2. `docker compose up -d`.
-3. `docker exec ai-studio python -m app.seed`, then open the live app URL and log in.
+Production (domain + HTTPS via Caddy; optional bundled dependencies):
+
+```bash
+./install.sh --profile production --domain example.com --acme-email you@example.com --noninteractive
+```
+
+External Services (use existing PostgreSQL/n8n/renderer; no duplicate services):
+
+```bash
+./install.sh --profile external --postgres external --n8n external --renderer external \
+  --database-url 'postgresql+psycopg://user:pass@host:5432/db?options=-csearch_path%3Dstudio' \
+  --n8n-url http://n8n:5678 --renderer-url http://renderer:8080 \
+  --renderer-token-file /path/to/renderer/token --noninteractive
+```
+
+Existing install / idempotent rerun:
+
+```bash
+./install.sh --noninteractive
+```
+
+Reruns require the existing `.env`/`.install.env`; they verify the stack and exit cleanly when healthy. The installer refuses to silently change URLs/ports/state and never overwrites existing secrets. Secrets are generated with mode `0600` and are never printed. The installer writes its state to `.install.env`; data/media/renders/Postgres/n8n live under `--data-dir` (default `.data` or the existing path) and are preserved by stop/start/update/backup/restore/uninstall (uninstall preserves data unless `--purge-data` is confirmed).
+
+Useful options: `--help`, `--data-dir`, `--app-port`, `--n8n-port`, `--renderer-url`, `--renderer-token-file`, `--database-url`, `--n8n-data-dir`, `--renders-dir`, `--min-disk-gb`, `--min-ram-mb`, `--no-seed`, `--pull`, `--noninteractive`, `--interactive`. See [deploy/scripts/](deploy/scripts/) for the preflight/secret/network/health helpers and [DEPLOYMENT.md](DEPLOYMENT.md) for the lifecycle reference.
+
+For the author's existing homelab stack, the supported path remains `docker compose up -d` with the existing PostgreSQL/renderer/n8n services; the installer is the fresh-VPS path. See [CONTRIBUTING.md](CONTRIBUTING.md#source-setup) for the source setup.
 
 ## Quick start
 
-After the stack is up, seed a fresh schema and verify the service:
+After `./install.sh` completes, the summary prints the app/n8n/renderer URLs and the account handling. Verify:
 
 ```bash
-docker exec ai-studio python -m app.seed
-curl -fsS http://127.0.0.1:4100/api/health
+curl -fsS http://127.0.0.1:8080/api/health   # or the printed app URL
 ```
 
-The seed is idempotent and creates the org, users, workflow templates, and demo projects/content/renders. It expects `/opt/top5-render/renders`; adapt or skip it on an empty deployment. On a fresh schema it requires `STUDIO_ADMIN_PASSWORD` / `STUDIO_MANAGER_PASSWORD`; re-running with existing users does not change passwords.
-
-Open the live app, log in with the credentials you set, create or open a project, add content, choose a workflow version, and execute it. The health endpoint is not a full render/publish test; live publishing is not enabled until an adapter exists.
+Open the app, log in with the credentials you set, create/open a project, add content, choose a workflow version, and execute it. The seed is idempotent and creates the org/users/workflow templates/demo projects/content/renders; on a fresh schema it requires `STUDIO_ADMIN_PASSWORD`/`STUDIO_MANAGER_PASSWORD` (the installer generates these unless you set them). Re-running the seed with existing users does not change passwords. The health endpoint is not a full render/publish test; live publishing is not enabled until an adapter exists.
 
 ## Features
 
@@ -70,6 +89,27 @@ Open the live app, log in with the credentials you set, create or open a project
 - **Prompt library** — prompts with versions, restore, duplicate, archive, test, and stage assignment.
 - **Publishing and social** — social accounts, publishing jobs, retries, and job logs; jobs stay blocked without a valid approval or platform adapter.
 - **Operations** — audit events, analytics snapshots, provider connections, system status, and server-side RBAC.
+- **One-command installation/profiles** — Quick bundles PostgreSQL/n8n/renderer; Production adds Caddy/HTTPS; External uses existing services; secrets/0600; idempotent reruns; no manual network/DB setup; install state.
+- **Lifecycle management** — start/stop/restart/update/backup/restore/doctor/uninstall; data preservation; pre-update backup; schema/health verification; non-destructive uninstall; restore safety backup.
+- **Deterministic bundled renderer** — a small HTTP renderer serves a deterministic placeholder video for smoke tests; the live homelab renderer is the real integration; no ffmpeg runtime dependency.
+
+### Full feature status
+
+| Capability | Status |
+| --- | --- |
+| Multi-project/content/workflows/approvals/media/prompts | Implemented; smoke-tested |
+| Publishing adapter (YouTube/TikTok) | Missing/blocked; jobs stay `blocked` |
+| Bundled renderer | Placeholder/deterministic; not generative video |
+| Quick install + lifecycle (start/stop/update/backup/restore/doctor/uninstall) | Implemented; verified on a scratch host |
+| External services (existing Postgres/n8n/renderer) | Implemented; shared-network test; endpoint/token checks |
+| Production HTTPS/Caddy | Implemented; not verified with a real domain/ACME (local Caddy smoke test pending) |
+| Native scheduler | Missing; manual/n8n only |
+| REST API v1 / MCP / webhooks / CLI | Missing; existing session-cookie `/api` only |
+| Analytics ingestion/collection | Missing/partial; snapshots only |
+| Concurrent workers/remote workers/partial regeneration | Missing; single-instance render lock |
+| Cost tracking | Missing |
+| Backup/restore (Postgres/SQLite/media/config) | Implemented; verified including safety backup |
+| Installer idempotency/existing network/port/disk failures | Implemented/verified; interrupted rerun repairs |
 
 ## How it fits together
 
@@ -97,6 +137,7 @@ See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 | Understand the data | [Data Model](#data-model) |
 | Integrate with the app | [API](#api) |
 | Deploy, back up, or operate | [Deployment](#deployment) |
+| Install with a profile / lifecycle | [Install](#install-one-command) · [Deployment](#deployment-and-profiles) |
 | Diagnose a failure | [Troubleshooting](#troubleshooting) |
 | See design decisions | [Design Notes](#design-notes) |
 
@@ -183,6 +224,21 @@ Editing a script creates a new content version and invalidates the old approval,
 
 Current deployment: the author's instance runs behind Gately, with PostgreSQL `n8n_content`/schema `studio`, renderer `:8788`, and the n8n container. That is one deployment, not a requirement for the code.
 
+### Lifecycle and profiles
+
+- `./start.sh` — start the stack from install state; wait for health; print URLs.
+- `./stop.sh` — stop containers, preserve data/volumes.
+- `./restart.sh` — stop/start (or use `start.sh` after `stop.sh`).
+- `./update.sh` — optional pre-update backup, retag current image, rebuild, apply schema, restart, verify health; prints the pre-update tag/rollback instructions.
+- `./backup.sh --output DIR` — Postgres custom dump, consistent n8n SQLite snapshot, media/renders/Caddy config/config secrets, manifest with sha256.
+- `./restore.sh BACKUP_DIR` — safety backup by default, stop/restore Postgres/SQLite/media/renders/Caddy/config, restart/re-verify; never deletes without the explicit restore flow.
+- `./doctor.sh` — read-only report (preflight, images, containers/health, app/Postgres/n8n/renderer, dirs, backups); exits nonzero on failures.
+- `./uninstall.sh` — stop/remove containers/network; preserve data/env/state by default; `--purge-data` requires confirmation/`--yes`.
+- Profiles: Quick (bundled Postgres/n8n/renderer), Production (adds Caddy/HTTPS), External (existing PostgreSQL/n8n/renderer; no duplicate services). External installs reuse a shared network when explicitly allowed; the installer refuses unrelated in-use networks unless `--allow-existing` is passed by the external flow.
+- Installer options: `--profile`, `--domain`, `--acme-email`, `--data-dir`, `--app-port`, `--n8n-port`, `--n8n-url`, `--renderer-url`, `--renderer-token-file`, `--database-url`, `--n8n-data-dir`, `--renders-dir`, `--postgres/--n8n/--renderer` modes, `--pull`, `--no-seed`, `--min-disk-gb`, `--min-ram-mb`, `--noninteractive/--interactive`.
+
+`backup.sh` and `restore.sh` cover the bundled Postgres/n8n SQLite/media/renders/Caddy/config; external Postgres/n8n/renderer are outside the bundled backup scope unless the operator backs them up separately. Production Caddy/ACME and shared-network external deployments are implemented but were not verified against a real domain/ACME in this environment; see Known Limitations.
+
 ## Known Limitations
 
 - No live publishing adapter: jobs stop at `blocked`; TikTok/YouTube credentials and permissions are not verified.
@@ -192,6 +248,10 @@ Current deployment: the author's instance runs behind Gately, with PostgreSQL `n
 - The seed is demo-specific and expects `/opt/top5-render/renders`.
 - `create_all` is used, not Alembic; schema changes are manual/additive.
 - The app does not render or publish itself; it depends on the renderer, n8n, and any adapter.
+- The bundled renderer is a deterministic placeholder (a fixed short video), not a generative/video-render engine; real rendering requires the live renderer or a future worker system.
+- No native scheduler, MCP server, webhooks, CLI, REST API v1, analytics ingestion, concurrent/remote workers, partial regeneration, or cost tracking is implemented; the existing app is manual/n8n-driven and single-instance for renders.
+- Production Caddy/ACME, shared-network External installs, interrupted-install rerun, and reboot persistence were not verified on a real domain/domain DNS/reboot in this environment; Quick/lifecycle/backup/restore/update were verified on a scratch host.
+- The installer's bundled renderer placeholder is not a substitute for the production renderer; use the live renderer for real videos.
 
 ## Troubleshooting
 

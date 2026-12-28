@@ -1,0 +1,154 @@
+name: ${COMPOSE_PROJECT_NAME:-ai-studio}
+
+services:
+  studio-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ai-studio-studio-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      STUDIO_DATA_DIR: /opt/ai-studio/data
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      RENDERER_URL: ${RENDERER_URL:?RENDERER_URL is required}
+      RENDERER_TOKEN_FILE: /etc/top5-render/token
+      RENDERS_DIR: /opt/top5-render/renders
+      N8N_BASE_URL: ${N8N_BASE_URL:-http://n8n:5678}
+      N8N_SQLITE: ${N8N_SQLITE:-/var/lib/n8n/database.sqlite}
+      FRONTEND_DIST: /app/frontend/dist
+      AUTO_CREATE_TABLES: ${AUTO_CREATE_TABLES:-true}
+      STUDIO_JWT_HOURS: ${STUDIO_JWT_HOURS:-12}
+      STUDIO_ORIGIN: ${STUDIO_ORIGIN:-*}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/media:/opt/ai-studio/data
+      - ${AI_STUDIO_RENDERS_DIR:-${AI_STUDIO_DATA_DIR}/renders}:/opt/top5-render/renders:ro
+      - ${AI_STUDIO_N8N_DATA_DIR:-${AI_STUDIO_DATA_DIR}/n8n}:/var/lib/n8n:ro
+      - ${AI_STUDIO_TOKEN_DIR:-${AI_STUDIO_DATA_DIR}/renderer}:/etc/top5-render:ro
+    ports:
+      - "${BIND_ADDR:-0.0.0.0}:${APP_PORT:-8080}:8000"
+    networks:
+      - ai-studio
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["bundle"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: n8n_content
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - ai-studio
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d n8n_content"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  n8n:
+    image: n8nio/n8n:3.7.4
+    profiles: ["bundle"]
+    restart: unless-stopped
+    environment:
+      N8N_USER_HOME: /home/node/.n8n
+      DATABASE_PATH: /home/node/.n8n/database.sqlite
+      N8N_DB_TYPE: sqlite
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY is required}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/n8n:/home/node/.n8n
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    networks:
+      - ai-studio
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5678/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  renderer:
+    build: ../renderer
+    image: ai-studio-renderer:${IMAGE_TAG:-latest}
+    profiles: ["demo"]
+    restart: unless-stopped
+    environment:
+      RENDERER_TOKEN_FILE: /etc/top5-render/token
+      RENDERS_DIR: /opt/top5-render/renders
+      PORT: 8080
+    volumes:
+      - ${AI_STUDIO_RENDERS_DIR:-${AI_STUDIO_DATA_DIR}/renders}:/opt/top5-render/renders
+      - ${AI_STUDIO_TOKEN_DIR:-${AI_STUDIO_DATA_DIR}/renderer}:/etc/top5-render:ro
+    networks:
+      - ai-studio
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["production"]
+    restart: unless-stopped
+    depends_on:
+      - studio-api
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      CADDY_HTTP_PORT: ${CADDY_HTTP_PORT:-80}
+      CADDY_HTTPS_PORT: ${CADDY_HTTPS_PORT:-443}
+    volumes:
+      - ${DEPLOY_DIR:?DEPLOY_DIR is required}/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/caddy:/data
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/caddy/config:/config
+    networks:
+      - ai-studio
+
+volumes:
+  postgres-data:
+
+networks:
+  ai-studio:
+    name: ${AI_STUDIO_NETWORK:-ai-studio-net}
+    driver: bridge
