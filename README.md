@@ -1,35 +1,64 @@
-# AI Content Studio
+# AI Content Studio 🎬 — A control plane for multi-project AI short-video production
 
-A production-oriented control plane for multi-project AI short-video production.
+<p align="center">
+  <img src="docs/dashboard.png" alt="AI Content Studio dashboard" width="90%">
+</p>
 
-AI Content Studio is a multi-project console for AI short-video teams. It manages projects, scripts, storyboards, prompts, workflows, media, reviews, approvals, and publishing intent in one place. It is the control plane: it stores orchestration state and calls the existing renderer and n8n services; it does not render video or publish to social platforms itself.
+<p align="center">
+  <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12"></a>
+  <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/fastapi-0.169-05998B?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI 0.169"></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/react-typescript-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React + TypeScript"></a>
+  <a href="https://www.postgresql.org"><img src="https://img.shields.io/badge/postgresql-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
+  <a href="https://docs.docker.com/compose/"><img src="https://img.shields.io/badge/docker--compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose"></a>
+</p>
 
-The service is running and smoke-tested in the author's deployment (health, login, project/content pages, production queue, and the approval gate). A fresh generic deployment and live publishing are not verified; publishing is intentionally blocked until a platform adapter exists.
+AI Content Studio is a multi-project control plane for AI short-video production. It manages projects, scripts, storyboards, prompts, workflows, media, reviews, approvals, and publishing intent while delegating rendering and n8n execution to existing services.
 
-Current stack: Python 3.12, FastAPI, React + TypeScript, PostgreSQL, Docker.
+**Control plane, not render engine.** The app stores orchestration state and calls the renderer/n8n services; it does not render video or publish to social platforms itself. Media uploads and generated assets live on the configured storage volumes; the database stores metadata, paths, and hashes.
 
-![AI Content Studio dashboard](docs/dashboard.png)
+**Status.** Running and smoke-tested in the author's deployment (health, login, project/content pages, production queue, approval gate). A fresh generic deployment and live publishing are not verified; publishing is intentionally blocked until an adapter exists.
 
-*Dashboard in the author's deployment.*
+**Telemetry.** No update checks or telemetry are built in; the app calls only the renderer, n8n, and provider endpoints you configure.
 
-<details>
-<summary>Contents</summary>
+[Live app](https://ai-studio.home.arpa) · [GitHub](https://github.com/hungpt99-dev/ai-content-studio) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-- [Features](#features)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Configuration](#configuration)
-- [Data Model](#data-model)
-- [API](#api)
-- [Workflow](#workflow)
-- [Deployment](#deployment)
-- [Known Limitations](#known-limitations)
-- [Troubleshooting](#troubleshooting)
-- [Design Notes](#design-notes)
-- [Contributing](#contributing)
-- [License](#license)
+## Install
 
-</details>
+This service expects the surrounding homelab stack: PostgreSQL with the `studio` schema, a renderer, n8n, and a shared Docker network. It is not a zero-setup all-in-one image.
+
+**Preferred path: Docker Compose** on the existing host.
+
+```bash
+git clone https://github.com/hungpt99-dev/ai-content-studio.git
+cd ai-content-studio
+cp .env.example .env
+chmod 600 .env
+# Edit .env: set the two keys, DATABASE_URL, renderer/n8n paths, and seed passwords.
+docker network create edge 2>/dev/null || true
+docker compose up -d
+docker exec ai-studio python -m app.seed
+```
+
+**Alternative: run the API directly.** Use Python 3.12 with a reachable PostgreSQL, renderer, and n8n. The image and Compose path are the supported deployment; see [CONTRIBUTING.md](CONTRIBUTING.md#source-setup) for the source setup.
+
+**Three-command path to the Control UI:**
+
+1. `cp .env.example .env` and fill in secrets, `DATABASE_URL`, renderer/n8n paths, and seed passwords.
+2. `docker compose up -d`.
+3. `docker exec ai-studio python -m app.seed`, then open the live app URL and log in.
+
+## Quick start
+
+After the stack is up, seed a fresh schema and verify the service:
+
+```bash
+docker exec ai-studio python -m app.seed
+curl -fsS http://127.0.0.1:4100/api/health
+```
+
+The seed is idempotent and creates the org, users, workflow templates, and demo projects/content/renders. It expects `/opt/top5-render/renders`; adapt or skip it on an empty deployment. On a fresh schema it requires `STUDIO_ADMIN_PASSWORD` / `STUDIO_MANAGER_PASSWORD`; re-running with existing users does not change passwords.
+
+Open the live app, log in with the credentials you set, create or open a project, add content, choose a workflow version, and execute it. The health endpoint is not a full render/publish test; live publishing is not enabled until an adapter exists.
 
 ## Features
 
@@ -42,81 +71,36 @@ Current stack: Python 3.12, FastAPI, React + TypeScript, PostgreSQL, Docker.
 - **Publishing and social** — social accounts, publishing jobs, retries, and job logs; jobs stay blocked without a valid approval or platform adapter.
 - **Operations** — audit events, analytics snapshots, provider connections, system status, and server-side RBAC.
 
-## Architecture
+## How it fits together
 
-```text
-Browser (React + TypeScript SPA)
-  |  HttpOnly session cookie + CSRF header
-  v
-FastAPI control plane (routers, services, static SPA)
-  |  SQLAlchemy / psycopg
-  v
-PostgreSQL  n8n_content, schema studio
-  ^
-  |  read-only SQLite
-n8n execution metadata
-  |
-  +--> renderer (:8788)  -->  rendered videos / build dirs
-```
+- The **FastAPI control plane** serves the React/TypeScript SPA and the `/api` routers; it stores orchestration state in PostgreSQL (`n8n_content`, schema `studio`).
+- The **renderer** (`RENDERER_URL`) produces videos and QC results; the app stores video versions, render jobs, and QC reports.
+- **n8n** supplies execution metadata (read from `N8N_SQLITE`); the app does not edit n8n workflow JSON or production workflows.
+- **Media uploads** go to `DATA_DIR/media`; **renderer outputs** live under `RENDERS_DIR`.
+- Providers (LLM/TTS/images) are server-side provider connections; the app does not return their secrets.
 
-The API serves the built SPA from `frontend/dist`. Media uploads are written under `DATA_DIR/media` (default `/opt/ai-studio/data/media`); renderer outputs live under `RENDERS_DIR` (default `/opt/top5-render/renders`). The database stores metadata, paths, and hashes, not the media binaries.
+## Security
 
-The app is a control plane, not a render engine. It submits render jobs, reads n8n execution metadata from SQLite read-only, and records production/QC/approval/publishing state. It does not modify n8n workflow JSON or production n8n workflows.
+- HttpOnly session cookie, CSRF header on mutations, server-side RBAC (owner/admin/manager/editor/reviewer/viewer), and project membership checks.
+- Provider credentials stay server-side; the API never returns secrets. Audit events record prompt/workflow/project/approval/publishing changes.
+- The app is intended for a trusted private network (Tailscale/reverse proxy). Do not expose port 4100 directly to the public internet without TLS and access control.
+- Treat uploaded media and renderer/n8n payloads as untrusted input; keep dependencies patched and back up the database/render volumes.
 
-## Quick Start
+See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
-This service expects the surrounding homelab stack: PostgreSQL with the `studio` schema, a renderer, n8n, and a shared Docker network. It is not a zero-setup all-in-one image.
+## Documentation
 
-1. **Prerequisites**
-   - Docker Engine and Compose v2.
-   - PostgreSQL database `n8n_content` with a `studio` schema/search path.
-   - A renderer reachable at `RENDERER_URL` and n8n reachable at `N8N_BASE_URL`.
-   - Host paths used by the deployment: `/opt/top5-render`, `/var/lib/n8n/database.sqlite`, `/etc/top5-render/token`.
-   - A Docker network named `edge` (the compose file declares it as external).
+| Goal | Start here |
+| --- | --- |
+| Configure the stack | [Configuration](#configuration) |
+| Run a first production item | [Quick Start](#quick-start) · [Workflow](#workflow) |
+| Understand the data | [Data Model](#data-model) |
+| Integrate with the app | [API](#api) |
+| Deploy, back up, or operate | [Deployment](#deployment) |
+| Diagnose a failure | [Troubleshooting](#troubleshooting) |
+| See design decisions | [Design Notes](#design-notes) |
 
-2. **Clone**
-   ```bash
-   git clone https://github.com/hungpt99-dev/ai-content-studio.git
-   cd ai-content-studio
-   ```
-
-3. **Configure**
-   ```bash
-   cp .env.example .env
-   chmod 600 .env
-   openssl rand -hex 32   # use for STUDIO_SECRET_KEY and STUDIO_ENCRYPTION_KEY
-   ```
-   Edit `.env` and replace every placeholder. At minimum set:
-   - `STUDIO_SECRET_KEY`, `STUDIO_ENCRYPTION_KEY`
-   - `DATABASE_URL` (PostgreSQL DSN with `?options=-csearch_path%3Dstudio`)
-   - `RENDERER_URL`, `RENDERER_TOKEN_FILE`, `RENDERS_DIR`
-   - `N8N_BASE_URL`, `N8N_SQLITE`
-   - `STUDIO_ADMIN_PASSWORD`, `STUDIO_MANAGER_PASSWORD` (seed-only)
-
-   Never commit `.env` or real tokens.
-
-4. **Build and start**
-   ```bash
-   docker network create edge 2>/dev/null || true
-   docker compose build
-   docker compose up -d
-   ```
-   The compose file binds `${TAILSCALE_IP:-100.97.201.97}:4100:8000` and expects the host paths above. For another host, change the IP/port and volumes. It includes a named `studio-data` volume for `/opt/ai-studio/data`.
-
-5. **Seed**
-   ```bash
-   docker exec ai-studio python -m app.seed
-   ```
-   The seed is idempotent and creates the org, users, workflow templates, and demo projects/content/renders. It expects `/opt/top5-render/renders`; adapt or skip it on an empty deployment. On a fresh schema, the seed requires the two `STUDIO_*_PASSWORD` values; re-running with existing users does not change passwords.
-
-6. **Verify**
-   ```bash
-   curl -fsS http://127.0.0.1:4100/api/health
-   ```
-   Expect JSON with `status: ok`, database counts, and n8n visibility. Open the UI and log in with the credentials you set. The health endpoint is not a full render/publish test.
-
-7. **First production run**
-   Create or open a project, add content, choose a workflow version, execute it, and follow render → QC → approval → publishing. See [Workflow](#workflow).
+There is no separate docs site yet; this README is the canonical guide. The table links to the reference sections below.
 
 ## Configuration
 
@@ -233,14 +217,27 @@ Current deployment: the author's instance runs behind Gately, with PostgreSQL `n
 - **Repository layout:** `app/` is the FastAPI backend; `frontend/src` is the React/TypeScript source; `frontend/dist` is the prebuilt SPA used by the image; `app/seed.py` is the idempotent demo seed; `compose.yml` and `Dockerfile` define the service.
 - **Frontend build:** the source is included for reference; the image uses `frontend/dist`. This export does not include the original Vite `package.json`/lockfile, so rebuilding the frontend requires the original toolchain.
 
-## Contributing
+## Development
 
-- Keep secrets out of commits; `.env` is ignored, and no tokens, passwords, or rendered media should be committed.
-- Run `python -m compileall app` and rebuild/test the image; smoke-test `/api/health` and the key project/content/workflow routes.
-- Update the README/architecture when API, deployment, or data-model behavior changes.
-- Rebuild `frontend/dist` and commit it when UI changes; the container uses the prebuilt assets. Keep source and dist in sync.
-- Report configured, built, and live-tested states separately; do not claim end-to-end success from a build alone.
+The repository is a Python/FastAPI service plus a prebuilt React SPA. There is no root `package.json`; the image uses `frontend/dist`.
+
+```bash
+git clone --single-branch https://github.com/hungpt99-dev/ai-content-studio.git
+cd ai-content-studio
+python -m compileall app
+docker compose build
+docker compose up -d
+curl -fsS http://127.0.0.1:4100/api/health
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and [source setup](CONTRIBUTING.md#source-setup) for the development loop.
+
+## Community
+
+Use [GitHub Issues](https://github.com/hungpt99-dev/ai-content-studio/issues) for bugs and feature requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and [SECURITY.md](SECURITY.md) for private vulnerability reports.
+
+This project is maintained by its owner as a homelab tool. There is no foundation, paid tier, hosted service, or sponsor program.
 
 ## License
 
-No license file is included. By default, all rights are reserved; reuse requires permission from the owner.
+No license file is included. By default, all rights are reserved; reuse requires permission from the owner. Third-party components (FastAPI, React, PostgreSQL, etc.) retain their own licenses; see their respective projects.
