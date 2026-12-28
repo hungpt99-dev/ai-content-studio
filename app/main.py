@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import FRONTEND_DIST
 from .db import SessionLocal, engine
 from .models import Base
-from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs
+from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs, v1, providers, webhooks, mcp
 from .services.integrations import n8n_recent_executions
 
 logging.basicConfig(level=logging.INFO)
@@ -48,6 +48,10 @@ app.include_router(media.router)
 app.include_router(social.router)
 app.include_router(system.router)
 app.include_router(render_jobs.router)
+app.include_router(v1.router)
+app.include_router(providers.router)
+app.include_router(webhooks.router)
+app.include_router(mcp.router)
 
 
 @app.get("/api/health")
@@ -72,6 +76,18 @@ def health():
 
 
 RENDERER_PATH = Path("/opt/top5-render/renders")
+
+
+@app.middleware("http")
+async def hardening_middleware(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if request.method == "POST" and int(request.headers.get("content-length") or 0) > 25 * 1024 * 1024:
+        response = JSONResponse(status_code=413, content={"code": "payload_too_large"})
+    return response
 
 
 # SPA fallback + static assets

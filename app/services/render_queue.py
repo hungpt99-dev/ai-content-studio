@@ -22,6 +22,7 @@ from ..models import (
     VideoVersion,
     utcnow,
 )
+from .cost import record_cost
 from .integrations import IntegrationError, render_video
 
 RENDER_SCOPES = {"full", "video", "hook", "scene", "verdict", "cta", "narration"}
@@ -165,6 +166,7 @@ def complete_render(
     job.progress = 100
     job.heartbeat_at = now
     job.finished_at = now
+    record_cost(job, result)
 
     source_version = db.get(ContentVersion, job.content_version_id)
     if source_version is None:

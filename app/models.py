@@ -165,6 +165,8 @@ class SocialAccount(Base):
     access_token_ciphertext = Column(Text)
     refresh_token_ciphertext = Column(Text)
     last_error = Column(Text)
+    oauth_scopes = Column(JSON, default=dict)
+    oauth_expires_at = Column(DateTime(timezone=True))
     connected_at = Column(DateTime(timezone=True))
     disconnected_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -547,6 +549,8 @@ class RenderJob(Base):
     progress = Column(Integer, default=0, nullable=False)
     worker_id = Column(String(128))
     queued_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    cost_usd = Column(Float, default=0.0, nullable=False)
+    cost_credits = Column(Float, default=0.0, nullable=False)
     started_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     finished_at = Column(DateTime(timezone=True))
@@ -687,6 +691,35 @@ class AnalyticsSnapshot(Base):
     watch_time_seconds = Column(BigInteger)
     source = Column(String(48), nullable=False, default="manual")  # imported|calculated|manual
     imported_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class WebhookEndpoint(Base):
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (Index("ix_webhook_org", "org_id"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(160), nullable=False)
+    url = Column(Text, nullable=False)
+    secret = Column(Text, nullable=False)  # AES-GCM envelope from security.encrypt_secret
+    events = Column(JSON, default=list)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class WebhookDelivery(Base):
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (Index("ix_webhook_delivery_status", "status", "created_at"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    endpoint_id = Column(UUID(as_uuid=True), ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False)
+    event = Column(String(64), nullable=False)
+    payload = Column(JSON, default=dict)
+    status = Column(String(24), nullable=False, default="pending")  # pending|delivered|failed
+    attempts = Column(Integer, default=0, nullable=False)
+    last_error = Column(Text)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    delivered_at = Column(DateTime(timezone=True))
 
 
 class AuditLog(Base):

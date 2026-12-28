@@ -48,6 +48,58 @@ services:
       retries: 12
       start_period: 30s
 
+  scheduler-worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ai-studio-studio-api:${IMAGE_TAG:-latest}
+    command: ["python", "scheduler_worker.py"]
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/media:/opt/ai-studio/data
+    networks:
+      - ai-studio
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      studio-api:
+        condition: service_started
+
+  publishing-worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ai-studio-studio-api:${IMAGE_TAG:-latest}
+    command: ["python", "publishing_worker.py"]
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${AI_STUDIO_DATA_DIR:?AI_STUDIO_DATA_DIR is required}/media:/opt/ai-studio/data
+    networks:
+      - ai-studio
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      studio-api:
+        condition: service_started
+
   render-worker:
     build:
       context: ../..
