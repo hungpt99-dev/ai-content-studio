@@ -32,7 +32,9 @@ router = APIRouter(prefix="/api", tags=["publishing"])
 PLATFORMS = ["tiktok", "youtube", "facebook", "instagram", "other"]
 # No live platform SDK is configured in this environment. Adding a platform here is
 # the only supported way to make publishing live; until then jobs stop at "blocked".
-ADAPTERS: dict[str, str] = {}
+from ..services.publishing import ADAPTERS as PLATFORM_ADAPTERS
+
+ADAPTERS: dict[str, str] = dict(PLATFORM_ADAPTERS)
 
 
 class AccountIn(BaseModel):

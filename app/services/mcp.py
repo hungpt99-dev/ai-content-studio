@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 from ..db import get_db
 from ..models import ContentItem, Project, RenderJob, User, VideoVersion
-from ..security import current_user
+from ..deps import current_user
 from .render_queue import enqueue_render
 
 router = APIRouter(prefix="/api/mcp", tags=["mcp"])
