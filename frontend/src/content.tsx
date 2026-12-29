@@ -18,6 +18,25 @@ export function ContentIndex() {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [newItem, setNewItem] = useState({ project_id: "", title: "", topic: "", angle: "", format: "short_video", target_platform: "tiktok", hook: "" });
+  const [creating, setCreating] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+
+  const submitNew = async () => {
+    if (!newItem.project_id || newItem.title.trim().length < 2) { setCreateErr("Choose a project and a title (min 2 chars)."); return; }
+    setCreating(true); setCreateErr(null);
+    try {
+      const d = await api.post("/api/content", {
+        project_id: newItem.project_id, title: newItem.title, topic: newItem.topic || null,
+        angle: newItem.angle || null, format: newItem.format, target_platform: newItem.target_platform,
+        hook: newItem.hook || null,
+      });
+      setShowForm(false);
+      navigate(`/content/${d.id}`);
+    } catch (e) { setCreateErr(errorMessage(e)); }
+    finally { setCreating(false); }
+  };
   const navigate = useNavigate();
 
   const load = () => {
@@ -44,7 +63,26 @@ export function ContentIndex() {
         </Select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or description" className="rounded-lg border border-ink-700/70 bg-white px-3 py-2 text-sm" />
         <Button variant="secondary" onClick={load}>Refresh</Button>
+        <Button onClick={() => { setShowForm((v) => !v); setCreateErr(null); }}>{showForm ? "Cancel" : "New content"}</Button>
       </div>
+      {showForm && (
+        <Card className="mb-3">
+          <CardHeader><CardTitle>New content</CardTitle></CardHeader>
+          <CardBody>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Project"><Select value={newItem.project_id} onChange={(e) => setNewItem({ ...newItem, project_id: e.target.value })}><option value="">Select project</option>{projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+              <Field label="Title"><TextInput value={newItem.title} onChange={(e) => setNewItem({ ...newItem, title: e.target.value })} placeholder="Video title" /></Field>
+              <Field label="Topic"><TextInput value={newItem.topic} onChange={(e) => setNewItem({ ...newItem, topic: e.target.value })} placeholder="Topic / seed" /></Field>
+              <Field label="Angle"><TextInput value={newItem.angle} onChange={(e) => setNewItem({ ...newItem, angle: e.target.value })} placeholder="Angle" /></Field>
+              <Field label="Format"><Select value={newItem.format} onChange={(e) => setNewItem({ ...newItem, format: e.target.value })}><option value="short_video">short_video</option><option value="long_video">long_video</option><option value="reel">reel</option><option value="shorts">shorts</option><option value="tier_list">tier_list</option></Select></Field>
+              <Field label="Target platform"><Select value={newItem.target_platform} onChange={(e) => setNewItem({ ...newItem, target_platform: e.target.value })}><option value="tiktok">tiktok</option><option value="youtube">youtube</option><option value="facebook">facebook</option><option value="instagram">instagram</option><option value="other">other</option></Select></Field>
+              <Field label="Hook (optional)" className="sm:col-span-2 lg:col-span-3"><Textarea value={newItem.hook} onChange={(e) => setNewItem({ ...newItem, hook: e.target.value })} placeholder="Opening hook / script hook" /></Field>
+            </div>
+            {createErr && <div className="mt-2 text-sm text-red-700">{createErr}</div>}
+            <div className="mt-3 flex gap-2"><Button onClick={submitNew} disabled={creating}>{creating ? "Creating..." : "Create content"}</Button><Button variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button></div>
+          </CardBody>
+        </Card>
+      )}
       {err && <ErrorState message={err} onRetry={load} />}
       <Card>
         <CardHeader><CardTitle>{items.length} content items</CardTitle></CardHeader>
@@ -93,6 +131,19 @@ export function ContentDetail() {
   const [confirm, setConfirm] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [regen, setRegen] = useState({ scope: "full", scene_id: "", instruction: "" });
+  const [renderJob, setRenderJob] = useState<any>(null);
+  const [renderBusy, setRenderBusy] = useState(false);
+  const [renderErr, setRenderErr] = useState<string | null>(null);
+
+  const submitRender = async () => {
+    setRenderBusy(true); setRenderErr(null);
+    try {
+      const d = await api.post("/api/render-jobs", { content_id: id, scope: "full" });
+      setRenderJob(d);
+      setMsg("Render queued. Watch /production or refresh this page.");
+    } catch (e) { setRenderErr(errorMessage(e)); }
+    finally { setRenderBusy(false); }
+  };
   const [projects, setProjects] = useState<any[]>([]);
 
   const load = () => api.get(`/api/content/${id}`).then((d) => {
@@ -277,8 +328,10 @@ export function ContentDetail() {
       {tab === "media" && (
         <div className="grid gap-3 lg:grid-cols-2">
           <Card>
-            <CardHeader><CardTitle>Videos</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Videos</CardTitle><Button size="sm" onClick={submitRender} disabled={renderBusy}>{renderBusy ? "Queuing..." : renderJob ? `Render (${renderJob.status})` : "Submit for production / Render"}</Button></CardHeader>
             <CardBody>
+              {renderErr && <div className="mb-2 text-sm text-red-700">{renderErr}</div>}
+              {renderJob && <div className="mb-2 rounded-lg bg-ink-950 p-2 text-[11px] text-emerald-200">Render job {renderJob.id} · status {renderJob.status} · scope {renderJob.scope} · <button className="underline" onClick={() => setRenderJob(null)}>dismiss</button></div>}
               {data.videos.length === 0 && <EmptyState title="No rendered video" hint="Submit the content for production to generate a video." />}
               <div className="space-y-3">
                 {data.videos.map((v: any) => (

@@ -139,6 +139,16 @@ export function WorkflowStudio() {
     setStages(next);
   };
 
+  const run = async () => {
+    if (!workflow) return;
+    setMsg(null);
+    try {
+      const d = await api.post(`/api/workflows/${workflow.id}/execute`, {});
+      setMsg(`Workflow execution started: ${d?.id || "unknown"} · ${d?.status || "queued"}. Refresh for progress.`);
+      loadWorkflow();
+    } catch (e) { setMsg(errorMessage(e)); }
+  };
+
   return (
     <>
       <PageHeader title="Workflow Studio" subtitle="Logical project workflows and stage configuration. Approved definitions are what execution uses; n8n implementations are not silently modified."
@@ -171,7 +181,10 @@ export function WorkflowStudio() {
                 <div className="mt-2">
                   <Field label="Changelog"><TextInput value={changelog} onChange={(e) => setChangelog(e.target.value)} placeholder="What changed in this version?" /></Field>
                 </div>
-                <div className="mt-2"><Button size="sm" onClick={save} disabled={!stages.length}>Save workflow version</Button></div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" onClick={run} disabled={!workflow}>Run workflow</Button>
+                  <Button size="sm" variant="secondary" onClick={save} disabled={!stages.length}>Save workflow version</Button>
+                </div>
               </>
             )}
           </CardBody>
