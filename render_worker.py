@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import signal
 import socket
+import traceback
 import time
 import uuid
 
@@ -68,6 +69,7 @@ def run_once(worker_id: str) -> bool:
             retryable = exc.status is None or exc.status >= 500
             fail_render(db, job, worker_id, str(exc), retryable=retryable)
         except Exception as exc:  # noqa: BLE001 - worker must never die on one job
+            traceback.print_exc()
             fail_render(db, job, worker_id, repr(exc), retryable=False)
         return True
     finally:

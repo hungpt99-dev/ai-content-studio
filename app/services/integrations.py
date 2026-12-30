@@ -143,9 +143,9 @@ def n8n_trigger_render(content_id: str) -> dict[str, Any]:
 def n8n_recent_executions(limit: int = 25) -> list[dict[str, Any]]:
     """Read-only view of n8n executions for monitoring (no writes to n8n)."""
     db_path = os.environ.get("N8N_SQLITE", "/var/lib/n8n/database.sqlite")
-    if not Path(db_path).exists():
-        return []
     try:
+        if not Path(db_path).exists():
+            return []
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
         con.row_factory = sqlite3.Row
         rows = con.execute(

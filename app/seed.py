@@ -28,6 +28,84 @@ from app.security import hash_password  # noqa: E402
 RENDERS = Path("/opt/top5-render/renders")
 
 
+def seed_cost_registry(db, org: Org) -> None:
+    """Versioned pricing registry + FX + starting budgets.
+
+    Seed price rows are labelled as seed/estimated in the UI and must be
+    replaced from provider invoices before they are treated as verified.
+    """
+    from datetime import date
+
+    from app.models import (CostEvent, FxRate, ProjectBudget, ProviderPricing, VideoVersion)
+
+    def has(provider: str, service: str, pricing_type: str, unit: str) -> bool:
+        return db.scalar(select(ProviderPricing).where(
+            ProviderPricing.provider == provider, ProviderPricing.service == service,
+            ProviderPricing.pricing_type == pricing_type, ProviderPricing.unit == unit,
+        )) is not None
+
+    rows = [
+        ("openai", "gpt-4o-mini", "input", "token", 0.00000015, "https://openai.com/pricing", "seed row — verify against invoice"),
+        ("openai", "gpt-4o-mini", "output", "token", 0.00000060, "https://openai.com/pricing", "seed row — verify against invoice"),
+        ("openai", "gpt-4o", "input", "token", 0.00000250, "https://openai.com/pricing", "seed row — verify against invoice"),
+        ("openai", "gpt-4o", "output", "token", 0.00001000, "https://openai.com/pricing", "seed row — verify against invoice"),
+        ("serper", "search", "search", "call", 0.003000, "https://serper.dev/pricing", "seed row — verify against invoice"),
+        ("studio-renderer", "hyperframes", "render", "second", 0.000350, "internal rate card", "bundled renderer rate card"),
+        ("studio-renderer", "storage", "storage", "gb_month", 0.023000, "internal rate card", "object storage rate card"),
+        ("elevenlabs", "eleven_multilingual_v2", "tts", "char", 0.000110, "https://elevenlabs.io/pricing", "seed row — verify against invoice"),
+    ]
+    for provider, service, ptype, unit, price, source_url, notes in rows:
+        if has(provider, service, ptype, unit):
+            continue
+        db.add(ProviderPricing(
+            org_id=None, provider=provider, service=service, pricing_type=ptype, unit=unit,
+            unit_price=price, currency="USD", effective_from=date(2026, 1, 1),
+            source_url=source_url, verified_at=None, notes=notes,
+        ))
+    if not db.scalar(select(FxRate).where(FxRate.base == "USD", FxRate.quote == "VND")):
+        db.add(FxRate(base="USD", quote="VND", rate=25400, effective_date=date(2026, 1, 1),
+                     source="recorded reference rate — replace with the current market rate"))
+    # Starting budgets: one org ceiling and a per-project ceiling.
+    if not db.scalar(select(ProjectBudget).where(ProjectBudget.name == "Organization monthly cap")):
+        db.add(ProjectBudget(org_id=org.id, scope="organization", name="Organization monthly cap",
+                            amount=200, currency="USD", warning_thresholds=[0.7, 0.9, 1.0], policy="block"))
+    for project in db.scalars(select(Project).where(Project.org_id == org.id)).all():
+        if not db.scalar(select(ProjectBudget).where(ProjectBudget.project_id == project.id,
+                                                   ProjectBudget.scope == "project")):
+            db.add(ProjectBudget(org_id=org.id, project_id=project.id, scope="project",
+                                name=f"{project.name} monthly cap", amount=25, currency="USD",
+                                warning_thresholds=[0.7, 0.9, 1.0], policy="block"))
+    # Backfill explicitly-labelled ESTIMATES for historical renders. These are
+    # estimates from known duration/resolution, never provider-reported charges.
+    for video in db.scalars(select(VideoVersion).order_by(VideoVersion.created_at)).all():
+        if video.content_id is None:
+            continue
+        content = db.get(ContentItem, video.content_id)
+        if content is None:
+            continue
+        has_cost = db.scalar(select(CostEvent).where(CostEvent.video_version_id == video.id).limit(1))
+        if has_cost:
+            continue
+        duration = float(video.duration_seconds or 0)
+        if duration <= 0:
+            continue
+        from app.services.cost import estimate_render_cost
+
+        estimate = estimate_render_cost(db, duration, video.width, video.height, org_id=org.id)
+        db.add(CostEvent(
+            org_id=org.id, project_id=content.project_id, content_id=content.id,
+            video_version_id=video.id, render_job_id=video.render_job_id,
+            stage="rendering", provider="studio-renderer", model_service=video.template_version or "hyperframes",
+            usage_quantity=duration, unit="second", unit_price=float(estimate.get("unit_price") or 0),
+            currency="USD", amount_original=estimate.get("amount_usd"),
+            fx_rate=1.0, amount_usd=estimate.get("amount_usd"),
+            is_estimated=True, is_actual=False, status="estimated", source="backfill_estimate",
+            idempotency_key=f"backfill-render:{video.id}",
+            occurred_at=video.created_at or utcnow(),
+            event_metadata={"note": "Historical render backfilled as an estimate; rendered before cost tracking was enabled."},
+        ))
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -65,6 +143,8 @@ def main() -> None:
             db.add(org)
             db.commit()
             db.refresh(org)
+        seed_cost_registry(db, org)
+        db.commit()
 
         admin = db.scalar(select(User).where(User.email == "admin@home.arpa"))
         if not admin:

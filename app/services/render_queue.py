@@ -7,11 +7,12 @@ version bookkeeping that follows a successful render.
 """
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
@@ -22,7 +23,6 @@ from ..models import (
     VideoVersion,
     utcnow,
 )
-from .cost import record_cost
 from .integrations import IntegrationError, render_video
 
 RENDER_SCOPES = {"full", "video", "hook", "scene", "verdict", "cta", "narration"}
@@ -141,7 +141,83 @@ def _invalidate_approvals(db: Session, content_id: uuid.UUID, reason: str) -> in
 
 
 def _next_video_version(db: Session, content_id: uuid.UUID) -> int:
-    return int(db.scalar(select(func.max(VideoVersion.version).where(VideoVersion.content_id == content_id))) or 0) + 1
+    return int(
+        db.scalar(
+            select(func.max(VideoVersion.version)).where(VideoVersion.content_id == content_id)
+        ) or 0
+    ) + 1
+
+
+def _record_render_costs(
+    db: Session,
+    job: RenderJob,
+    video: VideoVersion,
+    content_id: uuid.UUID,
+    production_job_id: uuid.UUID | None,
+    test_run_id: uuid.UUID | None,
+) -> None:
+    """Persist render and storage cost events and rebuild the content summary."""
+    content = db.get(ContentItem, content_id)
+    org_id = content.org_id if content is not None else None
+    project_id = content.project_id if content is not None else None
+    render_estimate = cost_service.estimate_render_cost(
+        db, job.duration_seconds or 5, job.width or 1080, job.height or 1920, org_id=org_id
+    )
+    cost_service.record_cost_event(
+        db,
+        idempotency_key=f"render-cost:{job.id}",
+        project_id=project_id,
+        stage="rendering",
+        provider="studio-renderer",
+        model_service=job.template or "hyperframes",
+        usage_quantity=float(job.duration_seconds or 0),
+        unit="second",
+        unit_price=0,
+        currency="USD",
+        amount_original=render_estimate.get("amount_usd"),
+        content_id=content_id,
+        production_job_id=production_job_id,
+        video_version_id=video.id,
+        render_job_id=job.id,
+        test_run_id=test_run_id,
+        status="estimated",
+        is_estimated=True,
+        source="pricing_calculated" if render_estimate.get("source") == "pricing_calculated" else "calculated",
+        event_metadata={"basis": render_estimate.get("basis"), "renderer": "bundled"},
+    )
+    filesize = 0.0
+    try:
+        filesize = os.path.getsize(job.output_path) if job.output_path else 0.0
+    except OSError:
+        pass
+    gb_month = max(0.0, filesize / (1024 ** 3))
+    storage_price, _ = cost_service._pricing_amount(
+        db, provider="studio-renderer", service="storage", pricing_type="storage",
+        usage_quantity=gb_month, unit="gb_month", org_id=org_id,
+    )
+    if storage_price is not None:
+        cost_service.record_cost_event(
+            db,
+            idempotency_key=f"storage-cost:{job.id}",
+            project_id=project_id,
+            stage="storage",
+            provider="studio-renderer",
+            model_service="storage",
+            usage_quantity=round(gb_month, 9),
+            unit="gb_month",
+            unit_price=0,
+            currency="USD",
+            amount_original=storage_price,
+            content_id=content_id,
+            production_job_id=production_job_id,
+            video_version_id=video.id,
+            render_job_id=job.id,
+            test_run_id=test_run_id,
+            status="estimated",
+            is_estimated=True,
+            source="pricing_calculated",
+        )
+    cost_service.rebuild_content_summary(db, content_id)
 
 
 def complete_render(
@@ -166,16 +242,18 @@ def complete_render(
     job.progress = 100
     job.heartbeat_at = now
     job.finished_at = now
-    record_cost(job, result)
-
     source_version = db.get(ContentVersion, job.content_version_id)
     if source_version is None:
         raise QueueError("content_version_missing")
     target_version = new_content_version
     if target_version is None:
+        # Retries and regenerations must never reuse an existing content version.
+        max_existing = db.scalar(
+            select(func.max(ContentVersion.version)).where(ContentVersion.content_id == source_version.content_id)
+        ) or 0
         target_version = ContentVersion(
             content_id=source_version.content_id,
-            version=(source_version.version or 1) + 1,
+            version=max((source_version.version or 1) + 1, int(max_existing) + 1),
             status="READY_FOR_REVIEW",
             script=source_version.script,
             storyboard=source_version.storyboard,
@@ -212,6 +290,11 @@ def complete_render(
     db.commit()
     db.refresh(video)
     job.invalidated_approvals = invalidated  # type: ignore[attr-defined]
+    if job.test_run_id:
+        from ..services.test_studio import finalize_rendered_test_run
+        finalize_rendered_test_run(db, job, video)
+    else:
+        _record_render_costs(db, job, video, source_version.content_id, job.production_job_id, None)
     return video
 
 
@@ -235,6 +318,13 @@ def fail_render(
         job.status = "failed"
         job.finished_at = now
         job.next_attempt_at = None
+        if job.test_run_id:
+            from ..models import TestRun
+
+            run = db.get(TestRun, job.test_run_id)
+            if run is not None and run.status == "running":
+                run.status = "failed"
+                run.error = f"render_failed: {error[:500]}"
     db.commit()
     db.refresh(job)
     return job

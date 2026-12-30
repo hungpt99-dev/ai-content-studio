@@ -15,8 +15,33 @@ services:
       - edge
     security_opt:
       - no-new-privileges:true
+    group_add:
+      - "1000"
+      - "986"
     cap_drop:
       - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  render-worker:
+    build: .
+    container_name: ai-studio-render-worker
+    restart: unless-stopped
+    command: ["python", "render_worker.py"]
+    env_file: .env
+    volumes:
+      - /etc/top5-render/token:/etc/top5-render/token:ro
+    networks:
+      - edge
+    group_add:
+      - "1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     logging:
       driver: json-file
       options:

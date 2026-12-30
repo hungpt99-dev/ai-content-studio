@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..config import SECRET_KEY
 from ..db import get_db
+from ..services import cost as cost_service
 from ..deps import audit, current_user
 from ..models import (
     ApprovalRecord,
@@ -177,6 +178,14 @@ def get_video(video_id: str, request: Request, user: User = Depends(current_user
         "assets": [{"id": str(a.id), "file_name": a.file_name, "kind": a.kind, "license": a.license,
                     "verification_status": a.verification_status}
                    for a in db.scalars(select(MediaAsset).where(MediaAsset.project_id == project.id).limit(50))],
+        "costs": cost_service.video_costs(db, video.id),
+        "content_costs": cost_service.content_costs(db, content.id),
+        "content_versions": [
+            {"id": str(cv.id), "version": cv.version, "status": cv.status, "created_at": cv.created_at}
+            for cv in db.scalars(
+                select(ContentVersion).where(ContentVersion.content_id == content.id).order_by(ContentVersion.version.desc())
+            ).all()
+        ],
     }
 
 

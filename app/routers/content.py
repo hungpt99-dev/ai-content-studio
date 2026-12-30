@@ -31,6 +31,7 @@ from ..models import (
 )
 from ..services.integrations import IntegrationError, render_video
 from ..services.llm import complete, parse_json, resolve_template
+from ..services import cost as cost_service
 
 router = APIRouter(prefix="/api", tags=["content"])
 
@@ -174,6 +175,8 @@ def _active_workflow(db: Session, project_id: uuid.UUID) -> Workflow | None:
 
 
 def _content_summary(db: Session, content: ContentItem) -> dict[str, Any]:
+    from ..services.cost import content_costs
+
     last_video = _latest_video(db, content.id)
     pending = db.scalar(
         select(func.count()).select_from(ApprovalRecord).where(
@@ -189,6 +192,7 @@ def _content_summary(db: Session, content: ContentItem) -> dict[str, Any]:
         "last_render_hash": last_video.render_hash if last_video else None,
         "last_video_version": last_video.version if last_video else None,
         "pending_approvals": pending,
+        "costs": content_costs(db, content.id),
     }
 
 
@@ -314,6 +318,11 @@ def get_content(content_id: str, request: Request, user: User = Depends(current_
             {"id": str(e.id), "status": e.status, "current_stage": e.current_stage, "error": e.error,
              "started_at": e.started_at, "finished_at": e.finished_at}
             for e in executions
+        ],
+        "costs": cost_service.content_costs(db, content.id),
+        "video_costs": [
+            cost_service.video_costs(db, v.id)
+            for v in videos
         ],
     }
 

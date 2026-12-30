@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..db import get_db
+from ..deps import current_user
 from ..models import ContentItem, ContentVersion, RenderJob, VideoVersion, utcnow
-from ..security import current_user
 from ..services.render_queue import (
     RENDER_SCOPES,
     QueueError,
@@ -23,7 +23,7 @@ from ..services.render_queue import (
     enqueue_render,
 )
 
-router = APIRouter(prefix="/render-jobs", tags=["render"])
+router = APIRouter(prefix="/api/render-jobs", tags=["render"])
 
 
 class RenderJobIn(BaseModel):

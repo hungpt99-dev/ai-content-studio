@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY frontend/dist ./frontend/dist
+COPY render_worker.py publishing_worker.py scheduler_worker.py ./
 
 RUN mkdir -p /opt/ai-studio/data/media
 

@@ -109,13 +109,23 @@ export function WorkflowStudio() {
   const [msg, setMsg] = useState<string | null>(null);
   const [changelog, setChangelog] = useState("");
   const [stages, setStages] = useState<any[]>([]);
+  const [versions, setVersions] = useState<any[]>([]);
+  const [contents, setContents] = useState<any[]>([]);
+  const [contentId, setContentId] = useState("");
+  const [draft, setDraft] = useState<any>(null);
 
   const loadWorkflow = () => {
-    if (!projectId) { setWorkflow(null); return; }
+    if (!projectId) { setWorkflow(null); setVersions([]); setContents([]); return; }
     api.get(`/api/projects/${projectId}/workflow`).then((d) => {
       setWorkflow(d.workflow);
       setStages(d.workflow?.stages || []);
+      setVersions(d.versions || []);
       setExecs(d.recent_executions || []);
+      api.get(`/api/content?project_id=${projectId}&status=READY_FOR_REVIEW`).then((cd) => {
+        const items = cd.items || cd || [];
+        setContents(items);
+        setContentId((cur) => cur || (items[0]?.id || ""));
+      }).catch(() => {});
     }).catch((e) => setErr(errorMessage(e)));
   };
 
@@ -128,8 +138,29 @@ export function WorkflowStudio() {
   const save = async () => {
     if (!workflow) return;
     try {
-      await api.patch(`/api/workflows/${workflow.id}`, { stages, changelog: changelog || undefined });
-      setMsg("Workflow configuration saved as a new version."); setChangelog(""); loadWorkflow();
+      const d = await api.patch(`/api/workflows/${workflow.id}`, { stages, changelog: changelog || undefined });
+      setDraft(d);
+      setMsg(d?.status === "draft"
+        ? `Draft v${d?.version} saved. Active v${d?.current_version} is unchanged; approve and activate it to run.`
+        : "Workflow configuration saved.");
+      setChangelog(""); loadWorkflow();
+    } catch (e) { setMsg(errorMessage(e)); }
+  };
+
+  const approveActivate = async (version: number) => {
+    if (!workflow) return;
+    try {
+      await api.post(`/api/workflows/${workflow.id}/versions/${version}/approve`);
+      await api.post(`/api/workflows/${workflow.id}/versions/${version}/activate`);
+      setDraft(null); setMsg(`Version ${version} approved and activated.`); loadWorkflow();
+    } catch (e) { setMsg(errorMessage(e)); }
+  };
+
+  const resume = async (executionId: string) => {
+    if (!workflow) return;
+    try {
+      const d = await api.post(`/api/workflows/${workflow.id}/executions/${executionId}/resume`);
+      setMsg(`Execution ${executionId.slice(0, 8)} resumed: ${d?.status || "running"}.`); loadWorkflow();
     } catch (e) { setMsg(errorMessage(e)); }
   };
 
@@ -141,17 +172,18 @@ export function WorkflowStudio() {
 
   const run = async () => {
     if (!workflow) return;
+    if (!contentId) { setMsg("Select a content item to run."); return; }
     setMsg(null);
     try {
-      const d = await api.post(`/api/workflows/${workflow.id}/execute`, {});
-      setMsg(`Workflow execution started: ${d?.id || "unknown"} · ${d?.status || "queued"}. Refresh for progress.`);
+      const d = await api.post(`/api/workflows/${workflow.id}/execute`, { content_id: contentId });
+      setMsg(`Execution ${d?.execution_id?.slice(0, 8) || "unknown"} · ${d?.status || "queued"}${d?.paused ? " (paused at approval)" : ""}. Refresh for progress.`);
       loadWorkflow();
     } catch (e) { setMsg(errorMessage(e)); }
   };
 
   return (
     <>
-      <PageHeader title="Workflow Studio" subtitle="Logical project workflows and stage configuration. Approved definitions are what execution uses; n8n implementations are not silently modified."
+      <PageHeader title="Workflow Studio" subtitle="Edits save as drafts; only approved and active versions run. Approvals pause the run and resume after your decision."
         actions={<Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="max-w-xs"><option value="">Select a project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>} />
       {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={loadWorkflow} />}
@@ -176,15 +208,48 @@ export function WorkflowStudio() {
             {!workflow && <EmptyState title="No workflow selected" hint="Choose a project to inspect and configure its workflow." />}
             {workflow && (
               <>
-                <div className="text-sm font-medium">{workflow.name} v{workflow.current_version} <StatusBadge value={workflow.status} /></div>
+                <div className="text-sm font-medium">{workflow.name} v{workflow.current_version} <StatusBadge value={workflow.status} /> <StatusBadge value={workflow.version_status || "active"} /></div>
                 <div className="mt-1 text-xs text-text">Stages: {workflow.stages?.length || 0} · Trigger: {workflow.trigger_type || "manual"} {workflow.schedule_cron ? `(${workflow.schedule_cron})` : ""}</div>
+                {workflow.version_status !== "active" && (
+                  <div className="mt-2 rounded-lg bg-danger-soft p-2 text-xs text-danger">No active version. Approve and activate a version before running.</div>
+                )}
+                {draft && (
+                  <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                    Draft v{draft.version} saved. Active v{draft.current_version} is unchanged.
+                    {!draft.validation?.ok && <span className="font-medium"> {draft.validation.errors?.length || 0} validation error(s).</span>}
+                  </div>
+                )}
+                <div className="mt-2">
+                  <Field label="Run content">
+                    <Select value={contentId} onChange={(e) => setContentId(e.target.value)}>
+                      <option value="">Select content…</option>
+                      {contents.map((c: any) => <option key={c.id} value={c.id}>{c.title} ({c.status})</option>)}
+                    </Select>
+                  </Field>
+                </div>
                 <div className="mt-2">
                   <Field label="Changelog"><TextInput value={changelog} onChange={(e) => setChangelog(e.target.value)} placeholder="What changed in this version?" /></Field>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" onClick={run} disabled={!workflow}>Run workflow</Button>
-                  <Button size="sm" variant="secondary" onClick={save} disabled={!stages.length}>Save workflow version</Button>
+                  <Button size="sm" onClick={run} disabled={!contentId || workflow.version_status !== "active"}>Run workflow</Button>
+                  <Button size="sm" variant="secondary" onClick={save} disabled={!stages.length}>Save workflow version (draft)</Button>
+                  {draft && <Button size="sm" variant="secondary" onClick={() => approveActivate(draft.version)}>Approve &amp; activate v{draft.version}</Button>}
                 </div>
+                {versions.length > 0 && (
+                  <div className="mt-3 border-t border-border pt-2">
+                    <div className="mb-1 text-xs font-medium text-text">Versions</div>
+                    <ul className="divide-y divide-border text-xs">
+                      {versions.map((v: any) => (
+                        <li key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                          <span>v{v.version} · <StatusBadge value={v.status || "active"} /> {v.is_current ? <span className="text-action">(active)</span> : null}</span>
+                          {!v.is_current && v.status !== "active" && (
+                            <Button size="sm" variant="ghost" onClick={() => approveActivate(v.version)}>Approve &amp; activate</Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </>
             )}
           </CardBody>
@@ -219,7 +284,7 @@ export function WorkflowStudio() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-text">Stage configuration is versioned. Execution only runs active versions; disabled stages are skipped.</p>
+            <p className="mt-2 text-xs text-text">Stage configuration is versioned. Saving creates a draft; execution uses the approved and active version. Disabled stages are skipped.</p>
           </CardBody>
         </Card>
       )}
@@ -230,9 +295,12 @@ export function WorkflowStudio() {
           {execs.length === 0 && <EmptyState title="No executions" />}
           <ul className="divide-y divide-border">
             {execs.map((e: any) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between py-2 text-xs">
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
                 <span>{e.id.slice(0, 8)} · <StatusBadge value={e.status} /> · {e.current_stage || "—"}</span>
-                <span className="text-text">{e.error || e.started_at ? new Date(e.started_at || e.finished_at).toLocaleString() : ""}</span>
+                <span className="flex flex-wrap items-center gap-2 text-text">
+                  {e.error || (e.started_at ? new Date(e.started_at).toLocaleString() : "")}
+                  {e.status === "awaiting_approval" && <Button size="sm" variant="ghost" onClick={() => resume(e.id)}>Resume</Button>}
+                </span>
               </li>
             ))}
           </ul>

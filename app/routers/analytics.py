@@ -22,6 +22,7 @@ from ..models import (
     WorkflowExecution,
     AnalyticsSnapshot,
 )
+from ..services import cost as cost_service
 
 
 def _metrics(db: Session, project: Project, content_id: uuid.UUID | None = None) -> dict[str, Any]:
@@ -148,6 +149,7 @@ def project_overview(db: Session, project: Project, user: User) -> dict[str, Any
             )
         ],
         "unavailable_metrics": ["views", "likes", "comments"] if metrics["views"] is None else [],
+        "costs": cost_service.project_cost_analytics(db, pid),
     }
 
 

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean, Column, Date, DateTime, ForeignKey, ForeignKeyConstraint, Integer, JSON, Text, BigInteger,
-    Index, UniqueConstraint, String, Float,
+    Index, UniqueConstraint, String, Float, Numeric,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, relationship
@@ -84,6 +84,7 @@ class Project(Base):
     logo_url = Column(Text)
     accent_color = Column(String(32), default="#0f766e")
     secondary_color = Column(String(32), default="#f59e0b")
+    currency = Column(String(8), default="USD")
     font_family = Column(String(160), default="Be Vietnam Pro, Inter, sans-serif")
     aspect_ratios = Column(JSON, default=lambda: ["9:16", "1:1", "16:9"])
     publishing_frequency = Column(String(80), default="3x/week")
@@ -242,6 +243,7 @@ class ContentItem(Base):
     target_platform = Column(String(48), default="tiktok")
     status = Column(String(48), nullable=False, default="IDEA_CREATED")
     current_version = Column(Integer, default=1, nullable=False)
+    is_test = Column(Boolean, default=False, nullable=False)
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
     scheduled_at = Column(DateTime(timezone=True))
     published_url = Column(Text)
@@ -529,6 +531,7 @@ class RenderJob(Base):
     production_job_id = Column(UUID(as_uuid=True), ForeignKey("production_jobs.id", ondelete="SET NULL"))
     content_id = Column(UUID(as_uuid=True), ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False)
     content_version_id = Column(UUID(as_uuid=True), ForeignKey("content_versions.id"))
+    test_run_id = Column(UUID(as_uuid=True), ForeignKey("test_runs.id", ondelete="SET NULL"))
     template = Column(String(160))
     scope = Column(String(32), default="full")  # full|video|hook|scene|verdict|cta|narration
     operations = Column(JSON, default=dict)
@@ -666,7 +669,7 @@ class PublishingLog(Base):
     publishing_job_id = Column(UUID(as_uuid=True), ForeignKey("publishing_jobs.id", ondelete="CASCADE"), nullable=False)
     level = Column(String(24), default="info")
     message = Column(Text, nullable=False)
-    metadata = Column(JSON, default=dict)
+    event_metadata = Column(JSON, default=dict)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -740,6 +743,249 @@ class AuditLog(Base):
     details = Column(JSON, default=dict)
     ip = Column(String(64))
     user_agent = Column(String(256), default=None)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Cost registry, cost ledger, budgets and test studio
+# ---------------------------------------------------------------------------
+
+class ProviderPricing(Base):
+    """Versioned provider pricing registry.
+
+    Prices are never hardcoded in the frontend. Each row is effective for a
+    date range; lookups pick the latest row effective at the usage timestamp.
+    """
+
+    __tablename__ = "provider_pricing"
+    __table_args__ = (
+        Index("ix_pricing_lookup", "org_id", "provider", "service", "pricing_type", "effective_from"),
+        Index("ix_pricing_org", "org_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"))
+    provider = Column(String(64), nullable=False)          # openai | elevenlabs | serper | renderer | ...
+    service = Column(String(120), nullable=False)           # model name or service, e.g. gpt-4o-mini
+    pricing_type = Column(String(32), nullable=False)       # input|output|tts|search|render|storage|other
+    unit = Column(String(32), nullable=False)               # token|char|call|image|second|gb_month|asset
+    unit_price = Column(Numeric(18, 10), nullable=False, default=0)
+    currency = Column(String(8), nullable=False, default="USD")
+    effective_from = Column(Date, nullable=False, default=lambda: utcnow().date())
+    effective_to = Column(Date, nullable=True)
+    source_url = Column(Text)
+    verified_at = Column(DateTime(timezone=True))
+    notes = Column(Text)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class FxRate(Base):
+    """Recorded exchange rate used for converted reporting.
+
+    Historical cost events keep the rate captured when they were recorded, so a
+    later rate change never rewrites history.
+    """
+
+    __tablename__ = "fx_rates"
+    __table_args__ = (UniqueConstraint("base", "quote", "effective_date", name="uq_fx_rate"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    base = Column(String(8), nullable=False)
+    quote = Column(String(8), nullable=False)
+    rate = Column(Numeric(18, 10), nullable=False)  # 1 base = rate quote
+    effective_date = Column(Date, nullable=False)
+    source = Column(String(160))
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CostEvent(Base):
+    """Append-only cost ledger. Estimates are never represented as actual charges."""
+
+    __tablename__ = "cost_events"
+    __table_args__ = (
+        Index("ix_cost_project_time", "project_id", "occurred_at"),
+        Index("ix_cost_content_time", "content_id", "occurred_at"),
+        Index("ix_cost_video", "video_version_id"),
+        Index("ix_cost_job", "production_job_id"),
+        Index("ix_cost_test_run", "test_run_id"),
+        Index("ix_cost_idem", "idempotency_key", unique=True),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"))
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    content_id = Column(UUID(as_uuid=True), ForeignKey("content_items.id", ondelete="SET NULL"))
+    production_job_id = Column(UUID(as_uuid=True), ForeignKey("production_jobs.id", ondelete="SET NULL"))
+    video_version_id = Column(UUID(as_uuid=True), ForeignKey("video_versions.id", ondelete="SET NULL"))
+    workflow_execution_id = Column(UUID(as_uuid=True), ForeignKey("workflow_executions.id", ondelete="SET NULL"))
+    workflow_run_id = Column(String(120))
+    test_run_id = Column(UUID(as_uuid=True), ForeignKey("test_runs.id", ondelete="SET NULL"))
+    render_job_id = Column(UUID(as_uuid=True), ForeignKey("render_jobs.id", ondelete="SET NULL"))
+
+    stage = Column(String(48), nullable=False)        # research|idea_generation|script_generation|fact_verification|storyboard|media_discovery|media_acquisition|tts|rendering|storage|other
+    category = Column(String(120))
+    provider = Column(String(64), nullable=False)
+    model_service = Column(String(160))
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    characters = Column(Integer, default=0)
+    usage_quantity = Column(Numeric(18, 6), default=0)
+    unit = Column(String(32), default="token")
+    unit_price = Column(Numeric(18, 10), default=0)
+    currency = Column(String(8), nullable=False, default="USD")
+    amount_original = Column(Numeric(18, 8), default=0)
+    fx_rate = Column(Numeric(18, 10), default=1)      # currency -> USD at event time
+    amount_usd = Column(Numeric(18, 8), default=0)
+    is_estimated = Column(Boolean, default=False, nullable=False)
+    is_actual = Column(Boolean, default=False, nullable=False)
+    status = Column(String(24), nullable=False, default="estimated")  # actual|estimated|pending|failed|refunded
+    source = Column(String(48), nullable=False, default="calculated")  # provider_reported|pricing_calculated|calculated|unknown
+    idempotency_key = Column(String(160), nullable=False)
+    occurred_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    event_metadata = Column(JSON, default=dict)
+
+
+class CostSummary(Base):
+    """Materialized rollup for a content/video/job/test-run scope."""
+
+    __tablename__ = "cost_summaries"
+    __table_args__ = (
+        UniqueConstraint("scope", "scope_id", name="uq_cost_summary_scope"),
+        Index("ix_cost_summary_project", "project_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"))
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    content_id = Column(UUID(as_uuid=True), ForeignKey("content_items.id", ondelete="CASCADE"))
+    video_version_id = Column(UUID(as_uuid=True), ForeignKey("video_versions.id", ondelete="CASCADE"))
+    production_job_id = Column(UUID(as_uuid=True), ForeignKey("production_jobs.id", ondelete="CASCADE"))
+    test_run_id = Column(UUID(as_uuid=True), ForeignKey("test_runs.id", ondelete="CASCADE"))
+    scope = Column(String(32), nullable=False)  # content|video|job|test_run
+    scope_id = Column(String(64), nullable=False)
+    currency = Column(String(8), nullable=False, default="USD")
+    estimated_total = Column(Numeric(18, 8), default=0)
+    actual_total = Column(Numeric(18, 8), default=0)
+    pending_total = Column(Numeric(18, 8), default=0)
+    failed_total = Column(Numeric(18, 8), default=0)
+    refunded_total = Column(Numeric(18, 8), default=0)
+    event_count = Column(Integer, default=0)
+    breakdown = Column(JSON, default=dict)
+    computed_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ProjectBudget(Base):
+    """Organization/project/content/job/provider budget with configurable thresholds."""
+
+    __tablename__ = "project_budgets"
+    __table_args__ = (
+        Index("ix_budget_project", "project_id"),
+        Index("ix_budget_scope", "scope", "scope_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    scope = Column(String(32), nullable=False, default="project")  # organization|project|content|production_job|provider
+    scope_id = Column(String(64))                # content/job id or provider name; null for org/project
+    name = Column(String(160), nullable=False)
+    currency = Column(String(8), nullable=False, default="USD")
+    amount = Column(Numeric(18, 8), nullable=False)
+    warning_thresholds = Column(JSON, default=lambda: [0.7, 0.9, 1.0])
+    policy = Column(String(24), nullable=False, default="block")  # warn|block
+    active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class BudgetAlert(Base):
+    __tablename__ = "budget_alerts"
+    __table_args__ = (Index("ix_budget_alert_project", "project_id", "created_at"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"))
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    budget_id = Column(UUID(as_uuid=True), ForeignKey("project_budgets.id", ondelete="SET NULL"))
+    level = Column(String(24), nullable=False)  # warning|critical|blocked
+    utilization = Column(Numeric(18, 6), default=0)
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    resolved_at = Column(DateTime(timezone=True))
+
+
+class TestRun(Base):
+    """A content/video test execution with its own temporary configuration."""
+
+    __tablename__ = "test_runs"
+    __table_args__ = (
+        Index("ix_test_runs_project", "project_id", "created_at"),
+        Index("ix_test_runs_status", "status"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    name = Column(String(160), nullable=False)
+    mode = Column(String(24), nullable=False, default="content")     # content|video
+    execution_mode = Column(String(24), nullable=False, default="dry_run")  # dry_run|full_render
+    status = Column(String(32), nullable=False, default="draft")      # draft|validating|estimated|ready|running|succeeded|failed|cancelled
+    topic = Column(String(240))
+    format = Column(String(48), nullable=False, default="top5_countdown")
+    target_platform = Column(String(48), default="tiktok")
+    content_id = Column(UUID(as_uuid=True), ForeignKey("content_items.id", ondelete="SET NULL"))
+    video_version_id = Column(UUID(as_uuid=True), ForeignKey("video_versions.id", ondelete="SET NULL"))
+    production_job_id = Column(UUID(as_uuid=True), ForeignKey("production_jobs.id", ondelete="SET NULL"))
+    render_job_id = Column(UUID(as_uuid=True), ForeignKey("render_jobs.id", ondelete="SET NULL"))
+
+    configuration = Column(JSON, default=dict)   # user-supplied test configuration
+    ai_overrides = Column(JSON, default=dict)
+    media_config = Column(JSON, default=dict)
+    voice_config = Column(JSON, default=dict)
+    video_config = Column(JSON, default=dict)
+    budget_config = Column(JSON, default=dict)
+    effective_configuration = Column(JSON, default=dict)
+    estimated_cost = Column(JSON, default=dict)
+    budget_check = Column(JSON, default=dict)
+    error = Column(Text)
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class TestRunStep(Base):
+    __tablename__ = "test_run_steps"
+    __table_args__ = (Index("ix_test_steps_run", "test_run_id", "step_index"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    test_run_id = Column(UUID(as_uuid=True), ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False)
+    step_index = Column(Integer, nullable=False)
+    name = Column(String(120), nullable=False)
+    status = Column(String(24), nullable=False, default="pending")  # pending|running|succeeded|skipped|failed
+    output = Column(JSON, default=dict)
+    cost_event_ids = Column(JSON, default=list)
+    duration_ms = Column(Integer)
+    error = Column(Text)
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+
+
+class ProjectConfigVersion(Base):
+    """Versioned production configuration snapshots (test promotions included)."""
+
+    __tablename__ = "project_config_versions"
+    __table_args__ = (Index("ix_cfg_versions_project", "project_id", "version"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    version = Column(Integer, nullable=False)
+    source = Column(String(32), nullable=False, default="manual")  # manual|test_promotion
+    changelog = Column(Text)
+    settings = Column(JSON, default=dict)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

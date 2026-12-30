@@ -42,10 +42,15 @@ class StageIn(BaseModel):
     enabled: bool = True
     order_index: int = 0
     prompt_id: str | None = None
+    prompt: str | None = None
     model: str | None = None
     timeout_s: int = 300
     retry: int = 1
     approval_required: bool = False
+    template: str | None = None
+    platform: str | None = None
+    social_account_id: str | None = None
+    depends_on: list[str] = []
     condition: str | None = None
     input_mapping: dict[str, Any] = {}
     output_mapping: dict[str, Any] = {}
@@ -57,6 +62,7 @@ class WorkflowCreate(BaseModel):
     stages: list[StageIn] | None = None
     trigger_type: str = "manual"
     schedule_cron: str | None = None
+    changelog: str | None = None
 
 
 class SettingsUpdate(BaseModel):
@@ -85,6 +91,95 @@ def _version_or_404(db: Session, workflow_id: uuid.UUID, version: int) -> Workfl
     return row
 
 
+def _validate_workflow_version(version: WorkflowVersion) -> tuple[list[str], list[str]]:
+    """Structural validation: order/types, required prompt/template, limits, cron."""
+    import re
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    stages = version.stages or []
+    if not stages:
+        return ["workflow has no stages"], warnings
+
+    seen: set[str] = set()
+    enabled: list[tuple[int, dict[str, Any]]] = []
+    for i, s in enumerate(stages):
+        key = str(s.get("key") or f"stage_{i}")
+        if not s.get("key"):
+            errors.append(f"stage {i} is missing a key")
+        if key in seen:
+            errors.append(f"duplicate stage key: {key}")
+        seen.add(key)
+        if s.get("type") not in STAGE_TYPES:
+            errors.append(f"stage {key} has invalid type {s.get('type')!r}")
+        if not s.get("name"):
+            warnings.append(f"stage {key} has no name")
+        if not s.get("enabled", True):
+            continue
+        enabled.append((i, s))
+        timeout = s.get("timeout_s", 300)
+        if not isinstance(timeout, int) or not (1 <= timeout <= 3600):
+            errors.append(f"stage {key}: timeout_s must be an integer 1..3600")
+        retry = s.get("retry", 1)
+        if not isinstance(retry, int) or not (0 <= retry <= 5):
+            errors.append(f"stage {key}: retry must be an integer 0..5")
+        typ = s.get("type")
+        if typ in {"research", "script", "storyboard", "tts"} and not (
+            s.get("prompt_id") or (s.get("input_mapping") or {}).get("prompt")
+        ):
+            errors.append(f"stage {key} ({typ}) needs a prompt_id or a prompt input")
+        if typ == "render" and not (s.get("template") or s.get("template_id")):
+            errors.append(f"stage {key} (render) needs a template")
+        if typ == "publish" and not (s.get("platform") or s.get("social_account_id")):
+            warnings.append(f"stage {key} (publish) has no platform/social account; it will be blocked until configured")
+        for dep in (s.get("depends_on") or []):
+            if dep not in seen:
+                errors.append(f"stage {key} depends on unknown stage {dep}")
+
+    order_counts: dict[int, int] = {}
+    for s in stages:
+        oi = s.get("order_index", 0)
+        order_counts[oi] = order_counts.get(oi, 0) + 1
+    for oi, n in order_counts.items():
+        if n > 1:
+            errors.append(f"order_index {oi} is duplicated")
+
+    enabled_keys = [s.get("key") for _, s in enabled]
+    pos = {k: i for i, k in enumerate(enabled_keys)}
+    for _, s in enabled:
+        key = s.get("key")
+        for dep in (s.get("depends_on") or []):
+            if dep in pos and pos[dep] > pos.get(key, 10**9):
+                errors.append(f"stage {key} depends on {dep}, which comes later")
+
+    settings = version.settings or {}
+    trigger = settings.get("trigger") or "manual"
+    cron = settings.get("schedule_cron")
+    if trigger == "schedule":
+        if not cron:
+            errors.append("scheduled workflow needs schedule_cron")
+        else:
+            parts = str(cron).split()
+            if len(parts) != 5:
+                errors.append("schedule_cron must have 5 fields (minute hour day month weekday)")
+            elif not all(re.fullmatch(r"[*0-9,/-]+", p) for p in parts):
+                errors.append("schedule_cron contains an invalid field")
+    return errors, warnings
+
+
+def _valid_approval(db: Session, content: ContentItem, video: VideoVersion | None) -> ApprovalRecord | None:
+    if video is None:
+        return None
+    return db.scalar(
+        select(ApprovalRecord).where(
+            ApprovalRecord.content_id == content.id,
+            ApprovalRecord.decision == "approved",
+            ApprovalRecord.invalidated_at.is_(None),
+            ApprovalRecord.video_version_id == video.id,
+        ).order_by(ApprovalRecord.created_at.desc()).limit(1)
+    )
+
+
 def _stages_from_template(template: WorkflowTemplate) -> list[dict[str, Any]]:
     return [dict(s) for s in (template.stages or [])]
 
@@ -109,7 +204,7 @@ def ensure_workflow_for_project(
     db.flush()
     db.add(WorkflowVersion(
         workflow_id=wf.id, version=1, stages=stages, settings={"trigger": wf.trigger_type, "schedule_cron": schedule_cron},
-        changelog="Initial version from template", created_by=actor.id if actor else None,
+        changelog="Initial version from template", created_by=actor.id if actor else None, status="draft",
     ))
     wf.current_version = 1
     return wf
@@ -126,7 +221,7 @@ def clone_workflow(db: Session, source_project: Project, source: Workflow, *, ac
     db.flush()
     db.add(WorkflowVersion(
         workflow_id=wf.id, version=1, stages=src_version.stages, settings=dict(src_version.settings or {}),
-        changelog="Copied from another project", created_by=actor.id,
+        changelog="Copied from another project", created_by=actor.id, status="draft",
     ))
     audit(db, actor, "workflow.duplicate", "workflow", str(wf.id), str(source_project.id), {"source": str(source.id)}, request)
     return wf
@@ -164,6 +259,7 @@ def get_project_workflow(project_id: str, request: Request, user: User = Depends
         "workflow": _workflow_out(wf, version),
         "versions": [
             {"version": v.version, "changelog": v.changelog, "created_at": v.created_at,
+             "status": v.status or "active", "is_current": v.version == wf.current_version,
              "stage_count": len(v.stages or [])}
             for v in db.scalars(select(WorkflowVersion).where(WorkflowVersion.workflow_id == wf.id).order_by(WorkflowVersion.version.desc())).all()
         ],
@@ -182,6 +278,7 @@ def _workflow_out(wf: Workflow, version: WorkflowVersion | None = None) -> dict[
         "current_version": wf.current_version, "trigger_type": wf.trigger_type,
         "schedule_cron": wf.schedule_cron, "template_id": str(wf.template_id) if wf.template_id else None,
         "stages": version.stages or [], "settings": version.settings or {},
+        "version_status": version.status or "active", "active_version": wf.current_version,
     }
 
 
@@ -224,7 +321,7 @@ def create_workflow(project_id: str, body: WorkflowCreate, request: Request, use
     db.add(wf)
     db.flush()
     db.add(WorkflowVersion(workflow_id=wf.id, version=1, stages=stages, settings={"trigger": body.trigger_type},
-                          changelog=body.changelog or "Initial version", created_by=user.id))
+                          changelog=body.changelog or "Initial version", created_by=user.id, status="draft"))
     audit(db, user, "workflow.create", "workflow", str(wf.id), str(project.id), {"name": wf.name}, request)
     db.commit()
     return {"id": str(wf.id), "name": wf.name}
@@ -266,25 +363,27 @@ def update_workflow(workflow_id: str, body: SettingsUpdate, request: Request, us
         raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
     version = _version_or_404(db, wf.id, wf.current_version)
     new_version = wf.current_version + 1
-    stages = body.stages or version.stages
+    stages = [s.model_dump() for s in body.stages] if body.stages else version.stages
     if body.stages:
         for i, s in enumerate(stages):
             s.setdefault("order_index", i)
     settings = dict(version.settings or {})
     if body.trigger_type:
         settings["trigger"] = body.trigger_type
-        wf.trigger_type = body.trigger_type
     if body.schedule_cron is not None:
-        settings["schedule_cron"] = body.schedule_cron
-        wf.schedule_cron = body.schedule_cron or None
+        settings["schedule_cron"] = body.schedule_cron or None
+    errors, warnings = _validate_workflow_version(WorkflowVersion(stages=stages, settings=settings))
+    # Saving creates a draft: the active/current version and every running job stay pinned.
     db.add(WorkflowVersion(
         workflow_id=wf.id, version=new_version, stages=stages, settings=settings,
-        changelog=body.changelog or "Updated workflow configuration", created_by=user.id,
+        changelog=body.changelog or "Updated workflow configuration", created_by=user.id, status="draft",
     ))
-    wf.current_version = new_version
-    audit(db, user, "workflow.update", "workflow", wf.id, str(wf.project_id), {"version": new_version}, request)
+    audit(db, user, "workflow.update", "workflow", wf.id, str(wf.project_id),
+          {"version": new_version, "status": "draft"}, request)
     db.commit()
-    return {"ok": True, "version": new_version}
+    return {"ok": True, "version": new_version, "status": "draft",
+            "current_version": wf.current_version,
+            "validation": {"ok": not errors, "errors": errors, "warnings": warnings}}
 
 
 @router.post("/api/workflows/{workflow_id}/rollback")
@@ -298,14 +397,15 @@ def rollback_workflow(workflow_id: str, body: dict[str, Any], request: Request, 
         raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
     target = _version_or_404(db, wf.id, int(body.get("version", 0)))
     new_version = wf.current_version + 1
-    db.add(WorkflowVersion(
+    version = WorkflowVersion(
         workflow_id=wf.id, version=new_version, stages=target.stages, settings=dict(target.settings or {}),
-        changelog=f"Rolled back to version {target.version}", created_by=user.id,
-    ))
-    wf.current_version = new_version
+        changelog=f"Rolled back to version {target.version}", created_by=user.id, status="approved",
+    )
+    db.add(version)
+    db.flush()
+    _activate_version(db, wf, version, user, request)
     audit(db, user, "workflow.rollback", "workflow", wf.id, str(wf.project_id), {"to_version": target.version}, request)
-    db.commit()
-    return {"ok": True, "version": new_version}
+    return {"ok": True, "version": version.version, "status": "active", "current_version": wf.current_version}
 
 
 @router.post("/api/workflows/{workflow_id}/activate")
@@ -321,6 +421,77 @@ def activate_workflow(workflow_id: str, request: Request, user: User = Depends(c
     audit(db, user, "workflow.activate", "workflow", wf.id, str(wf.project_id), {}, request)
     db.commit()
     return {"ok": True, "status": wf.status}
+
+
+@router.post("/api/workflows/{workflow_id}/versions/{version}/validate")
+def validate_workflow_version(workflow_id: str, version: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    wf = _workflow_or_404(db, workflow_id)
+    from ..deps import require_project_role
+
+    try:
+        require_project_role(db, user, str(wf.project_id), "viewer")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
+    v = _version_or_404(db, wf.id, version)
+    errors, warnings = _validate_workflow_version(v)
+    return {"ok": not errors, "version": v.version, "status": v.status or "active",
+            "errors": errors, "warnings": warnings}
+
+
+def _activate_version(db: Session, wf: Workflow, v: WorkflowVersion, user: User, request: Request) -> dict:
+    previous = db.scalar(
+        select(WorkflowVersion).where(
+            WorkflowVersion.workflow_id == wf.id,
+            WorkflowVersion.status == "active",
+            WorkflowVersion.version != v.version,
+        ).limit(1)
+    )
+    if previous is not None:
+        previous.status = "approved"
+    v.status = "active"
+    wf.current_version = v.version
+    wf.status = "active"
+    settings = v.settings or {}
+    if settings.get("trigger"):
+        wf.trigger_type = settings["trigger"]
+    if "schedule_cron" in settings:
+        wf.schedule_cron = settings["schedule_cron"] or None
+    audit(db, user, "workflow.version_activate", "workflow", wf.id, str(wf.project_id), {"version": v.version}, request)
+    db.commit()
+    return {"ok": True, "version": v.version, "status": "active", "current_version": wf.current_version}
+
+
+@router.post("/api/workflows/{workflow_id}/versions/{version}/approve")
+def approve_workflow_version(workflow_id: str, version: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    wf = _workflow_or_404(db, workflow_id)
+    from ..deps import require_project_role
+
+    try:
+        require_project_role(db, user, str(wf.project_id), "manager")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
+    v = _version_or_404(db, wf.id, version)
+    if (v.status or "active") == "active" and wf.current_version == v.version:
+        return {"ok": True, "version": v.version, "status": "active"}
+    v.status = "approved"
+    audit(db, user, "workflow.version_approve", "workflow", wf.id, str(wf.project_id), {"version": v.version}, request)
+    db.commit()
+    return {"ok": True, "version": v.version, "status": "approved"}
+
+
+@router.post("/api/workflows/{workflow_id}/versions/{version}/activate")
+def activate_workflow_version(workflow_id: str, version: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    wf = _workflow_or_404(db, workflow_id)
+    from ..deps import require_project_role
+
+    try:
+        require_project_role(db, user, str(wf.project_id), "manager")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
+    v = _version_or_404(db, wf.id, version)
+    if (v.status or "active") not in ("approved", "active"):
+        raise HTTPException(status_code=409, detail={"code": "version_not_approved", "message": "Approve this version before activating it"})
+    return _activate_version(db, wf, v, user, request)
 
 
 @router.post("/api/workflows/{workflow_id}/archive")
@@ -374,37 +545,46 @@ def execute_workflow(workflow_id: str, body: ExecuteIn, request: Request, user: 
         raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
 
     content_id = body.content_id
-    content = None
-    if content_id:
-        content = db.get(ContentItem, uuid.UUID(content_id))
-        if content is None or content.project_id != project.id:
-            raise HTTPException(status_code=400, detail={"code": "content_not_in_project"})
+    if not content_id:
+        raise HTTPException(status_code=400, detail={"code": "content_id_required", "message": "Select a content item to run"})
+    content = db.get(ContentItem, uuid.UUID(content_id))
+    if content is None or content.project_id != project.id:
+        raise HTTPException(status_code=400, detail={"code": "content_not_in_project"})
 
     version = _version_or_404(db, wf.id, wf.current_version)
-    stages = [s for s in (version.stages or []) if s.get("enabled", True)]
+    if (version.status or "active") != "active":
+        raise HTTPException(status_code=409, detail={"code": "workflow_not_active", "message": "Approve and activate a workflow version before running"})
+    all_stages = [s for s in (version.stages or []) if s.get("enabled", True)]
+    start_idx = 0
     if body.from_stage:
-        idx = next((i for i, s in enumerate(stages) if s.get("key") == body.from_stage), None)
-        if idx is None:
+        start_idx = next((i for i, s in enumerate(all_stages) if s.get("key") == body.from_stage), None)
+        if start_idx is None:
             raise HTTPException(status_code=400, detail={"code": "stage_not_found"})
-        stages = stages[idx:]
 
     execution = WorkflowExecution(
         workflow_id=wf.id, workflow_version=wf.current_version, status="running",
-        current_stage=stages[0].get("key") if stages else None, trigger_type="manual",
-        triggered_by=user.id, content_id=content.id if content else None,
+        current_stage=all_stages[start_idx].get("key") if all_stages else None, trigger_type="manual",
+        triggered_by=user.id, content_id=content.id,
     )
     db.add(execution)
     db.flush()
-    for i, s in enumerate(stages):
+    for i, s in enumerate(all_stages):
         db.add(WorkflowStageExecution(
             execution_id=execution.id, order_index=i, stage_key=s.get("key"), stage_name=s.get("name"),
             status="pending",
         ))
+    if start_idx > 0:
+        for i in range(start_idx):
+            row = db.scalar(select(WorkflowStageExecution).where(WorkflowStageExecution.execution_id == execution.id, WorkflowStageExecution.order_index == i))
+            if row is not None:
+                row.status = "skipped"
+                row.error = "skipped: run started from a later stage"
+                row.finished_at = utcnow()
     db.commit()
     db.refresh(execution)
 
     try:
-        result = _run_stages(db, execution, project, content, stages, user, request)
+        result = _run_stages(db, execution, project, content, all_stages, user, request, start_index=start_idx, approval=None)
     except Exception as exc:
         execution.status = "failed"
         execution.error = str(exc)[:2000]
@@ -424,11 +604,13 @@ def execute_workflow(workflow_id: str, body: ExecuteIn, request: Request, user: 
     execution.finished_at = utcnow()
     execution.duration_ms = result.get("duration_ms")
     db.commit()
-    return {"execution_id": str(execution.id), "status": execution.status}
+    return {"execution_id": str(execution.id), "status": execution.status,
+            "current_stage": result.get("current_stage"), "paused": bool(result.get("paused"))}
 
 
 def _run_stages(db: Session, execution: WorkflowExecution, project: Project, content: ContentItem | None,
-                stages: list[dict[str, Any]], user: User, request: Request) -> dict[str, Any]:
+                stages: list[dict[str, Any]], user: User, request: Request,
+                start_index: int = 0, approval: ApprovalRecord | None = None) -> dict[str, Any]:
     import time
 
     started = time.time()
@@ -447,7 +629,10 @@ def _run_stages(db: Session, execution: WorkflowExecution, project: Project, con
         _finish_stage(db, execution, 0, "error", "no content version available")
         return {"status": "failed", "error": "no content version", "duration_ms": int((time.time() - started) * 1000)}
 
+    video: VideoVersion | None = None
     for i, stage in enumerate(stages):
+        if i < start_index:
+            continue
         stage_row = db.scalar(
             select(WorkflowStageExecution).where(WorkflowStageExecution.execution_id == execution.id, WorkflowStageExecution.order_index == i)
         )
@@ -461,6 +646,8 @@ def _run_stages(db: Session, execution: WorkflowExecution, project: Project, con
                 next_version = content_version.version + 1
                 new_cv = ContentVersion(
                     content_id=content.id, version=next_version, status="READY_FOR_REVIEW",
+                    script=content_version.script, storyboard=content_version.storyboard,
+                    research=content_version.research, assets=content_version.assets,
                     render_hash=result.render_hash, render_status="rendered",
                     qc_status="passed" if result.qc_pass else "failed",
                     qc_report=result.raw.get("qc") or {}, created_by=user.id,
@@ -510,15 +697,37 @@ def _run_stages(db: Session, execution: WorkflowExecution, project: Project, con
             stage_row.error = "QC is performed by the render adapter"
             _finish_stage(db, stage_row, "skipped", "qc handled by render")
         elif stage_type == "approval":
+            requires_review = bool(stage.get("approval_required", True))
+            if not requires_review:
+                stage_row.status = "succeeded"
+                stage_row.output_data = {"requires_review": False}
+                _finish_stage(db, stage_row, "succeeded")
+                continue
+            if approval is None:
+                stage_row.status = "waiting"
+                stage_row.output_data = {"gate": "approval", "requires_review": True,
+                                        "message": "Awaiting dashboard approval for the current video version"}
+                execution.status = "awaiting_approval"
+                execution.current_stage = stage.get("key")
+                db.commit()
+                return {"status": "awaiting_approval", "paused": True,
+                        "current_stage": stage.get("key"),
+                        "duration_ms": int((time.time() - started) * 1000)}
             stage_row.status = "succeeded"
-            stage_row.output_data = {"requires_review": True, "gate": "approval"}
+            stage_row.output_data = {"requires_review": True, "approved": True,
+                                    "approval_id": str(approval.id),
+                                    "video_version_id": str(approval.video_version_id)}
             _finish_stage(db, stage_row, "succeeded")
+            continue
         elif stage_type == "publish":
-            approval = db.scalar(
-                select(ApprovalRecord).where(ApprovalRecord.content_id == content.id)
-                .order_by(ApprovalRecord.created_at.desc()).limit(1)
+            current_video = video or db.scalar(
+                select(VideoVersion).where(VideoVersion.content_id == content.id)
+                .order_by(VideoVersion.version.desc()).limit(1)
             )
-            valid = approval is not None and approval.decision == "approved" and approval.invalidated_at is None
+            approval = approval if (approval is not None and approval.video_version_id == current_video.id) else None
+            if approval is None:
+                approval = _valid_approval(db, content, current_video)
+            valid = approval is not None
             job = db.scalar(
                 select(PublishingJob).where(PublishingJob.content_id == content.id)
                 .order_by(PublishingJob.created_at.desc()).limit(1)
@@ -533,10 +742,18 @@ def _run_stages(db: Session, execution: WorkflowExecution, project: Project, con
                 stage_row.status = "blocked"
                 stage_row.output_data = {"blocked_reason": "approval_required"}
                 _finish_stage(db, stage_row, "blocked", "approval required")
+                execution.status = "awaiting_approval"
+                execution.current_stage = stage.get("key")
+                db.commit()
+                return {"status": "awaiting_approval", "paused": True,
+                        "current_stage": stage.get("key"),
+                        "duration_ms": int((time.time() - started) * 1000)}
             else:
                 stage_row.status = "skipped"
-                stage_row.output_data = {"publish": "platform adapter not configured"}
-                _finish_stage(db, stage_row, "skipped", "no publishing adapter configured")
+                stage_row.output_data = {"publish": "platform adapter not configured",
+                                        "approval_id": str(approval.id),
+                                        "video_version_id": str(approval.video_version_id)}
+                _finish_stage(db, stage_row, "skipped", "approval valid; no publishing adapter configured")
         elif stage_type in {"research", "script", "assets", "storyboard", "tts", "notify"}:
             # AI/stage integrations are only claimed when a provider is configured.
             stage_row.status = "skipped"
@@ -546,8 +763,8 @@ def _run_stages(db: Session, execution: WorkflowExecution, project: Project, con
             stage_row.status = "skipped"
             _finish_stage(db, stage_row, "skipped")
 
-    execution.status = "awaiting_approval" if content.status == "READY_FOR_REVIEW" else "succeeded"
-    return {"status": execution.status, "duration_ms": int((time.time() - started) * 1000)}
+    return {"status": "succeeded", "current_stage": execution.current_stage,
+            "duration_ms": int((time.time() - started) * 1000)}
 
 
 def _start_stage(db: Session, row: WorkflowStageExecution, stage: dict[str, Any]) -> None:
@@ -677,6 +894,51 @@ def cancel_execution(execution_id: str, request: Request, user: User = Depends(c
     audit(db, user, "workflow.execution_cancel", "workflow_execution", execution.id, str(wf.project_id), {}, request)
     db.commit()
     return {"ok": True, "status": execution.status}
+
+
+@router.post("/api/workflows/{workflow_id}/executions/{execution_id}/resume")
+def resume_execution(workflow_id: str, execution_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    e = db.get(WorkflowExecution, uuid.UUID(execution_id))
+    if e is None or str(e.workflow_id) != workflow_id:
+        raise HTTPException(status_code=404, detail={"code": "execution_not_found"})
+    wf = db.get(Workflow, e.workflow_id)
+    from ..deps import require_project_role
+
+    try:
+        require_project_role(db, user, str(wf.project_id), "manager")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail={"code": "project_access_denied"})
+    if e.status not in ("awaiting_approval", "paused"):
+        raise HTTPException(status_code=400, detail={"code": "not_paused", "message": "Only paused executions can be resumed"})
+    content = db.get(ContentItem, e.content_id) if e.content_id else None
+    if content is None:
+        raise HTTPException(status_code=400, detail={"code": "content_not_found"})
+    version = _version_or_404(db, wf.id, e.workflow_version)
+    all_stages = [s for s in (version.stages or []) if s.get("enabled", True)]
+    waiting = db.scalar(
+        select(WorkflowStageExecution).where(WorkflowStageExecution.execution_id == e.id, WorkflowStageExecution.status == "waiting")
+        .order_by(WorkflowStageExecution.order_index).limit(1)
+    )
+    if waiting is None:
+        raise HTTPException(status_code=400, detail={"code": "no_waiting_stage"})
+    current_video = db.scalar(
+        select(VideoVersion).where(VideoVersion.content_id == content.id)
+        .order_by(VideoVersion.version.desc()).limit(1)
+    )
+    approval = _valid_approval(db, content, current_video)
+    if approval is None:
+        raise HTTPException(status_code=409, detail={"code": "approval_required",
+            "message": "Approve the current video version before resuming"})
+    result = _run_stages(db, e, db.get(Project, wf.project_id), content, all_stages, user, request,
+                        start_index=waiting.order_index, approval=approval)
+    e.status = result["status"]
+    e.current_stage = result.get("current_stage")
+    e.error = result.get("error")
+    e.duration_ms = result.get("duration_ms")
+    e.finished_at = None if result.get("paused") else utcnow()
+    db.commit()
+    return {"execution_id": str(e.id), "status": e.status, "current_stage": e.current_stage,
+            "paused": bool(result.get("paused"))}
 
 
 # helper imports used above

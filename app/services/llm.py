@@ -27,6 +27,7 @@ class LLMResult:
     text: str | None = None
     error: str | None = None
     model: str | None = None
+    usage: dict[str, Any] | None = None
 
 
 def _decrypt(connection: ProviderConnection) -> str:
@@ -83,7 +84,7 @@ def complete(
         text = data["choices"][0]["message"]["content"]
     except Exception:
         return LLMResult(ok=False, error="unexpected_provider_response")
-    return LLMResult(ok=True, text=text, model=model)
+    return LLMResult(ok=True, text=text, model=model, usage=data.get("usage"))
 
 
 def resolve_template(template: str, variables: dict[str, str]) -> str:

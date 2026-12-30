@@ -9,23 +9,78 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, literal, text
+from sqlalchemy.engine import Engine
+from sqlalchemy import Boolean, Date, DateTime, Float, Integer, JSON, Numeric, String
 
 from .config import FRONTEND_DIST
 from .db import SessionLocal, engine
 from .models import Base
-from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs, v1, providers, webhooks, mcp
+from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs, v1, providers, webhooks, test_studio, costs
+from .services.mcp import router as mcp_router
 from .services.integrations import n8n_recent_executions
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("studio")
 
 
+def _ensure_schema() -> None:
+    """Create missing tables and additively add missing columns.
+
+    ``create_all`` never alters existing tables, and the database has drifted
+    ahead of older deployments (new model columns). This keeps upgrades
+    non-destructive and idempotent.
+    """
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.tables.values():
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"]: c for c in insp.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                dtype = column.type.compile(dialect=engine.dialect)
+                statement = f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS "{column.name}" {dtype}'
+                default_sql = None
+                if column.default is not None and not callable(column.default.arg):
+                    default_sql = literal(column.default.arg).compile(
+                        dialect=engine.dialect, compile_kwargs={"literal_binds": True}
+                    )
+                    statement += f" DEFAULT {default_sql}"
+                if not column.nullable and default_sql is None:
+                    # Existing rows need a value before NOT NULL can be applied.
+                    if isinstance(column.type, Boolean):
+                        fallback = "FALSE"
+                    elif isinstance(column.type, (DateTime, Date)):
+                        fallback = "NOW()"
+                    elif isinstance(column.type, (Integer, Float, Numeric)):
+                        fallback = "0"
+                    elif isinstance(column.type, JSON):
+                        fallback = "'{}'"
+                    else:
+                        fallback = "''"
+                    conn.execute(text(
+                        f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS "{column.name}" {dtype}'
+                    ))
+                    conn.execute(text(
+                        f'UPDATE "{table.name}" SET "{column.name}" = {fallback} WHERE "{column.name}" IS NULL'
+                    ))
+                    conn.execute(text(
+                        f'ALTER TABLE "{table.name}" ALTER COLUMN "{column.name}" SET NOT NULL'
+                    ))
+                    continue
+                if not column.nullable:
+                    statement += " NOT NULL"
+                conn.execute(text(statement))
+        Base.metadata.create_all(bind=engine)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     os.makedirs("/opt/ai-studio/data/media", exist_ok=True)
-    if os.environ.get("AUTO_CREATE_TABLES", "1") == "1":
-        Base.metadata.create_all(bind=engine)
-        log.info("studio tables ensured")
+    _ensure_schema()
+    log.info("studio tables ensured")
     yield
 
 
@@ -51,7 +106,9 @@ app.include_router(render_jobs.router)
 app.include_router(v1.router)
 app.include_router(providers.router)
 app.include_router(webhooks.router)
-app.include_router(mcp.router)
+app.include_router(mcp_router)
+app.include_router(test_studio.router)
+app.include_router(costs.router)
 
 
 @app.get("/api/health")
@@ -102,7 +159,9 @@ if dist.exists():
         candidate = dist / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(dist / "index.html")
+        resp = FileResponse(dist / "index.html")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
 
 @app.exception_handler(Exception)
