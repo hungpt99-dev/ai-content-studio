@@ -6,6 +6,8 @@ import { ContentIndex, ContentDetail } from "./content";
 import { ApprovalCenter, VideoReview, ProductionQueue } from "./review";
 import { MediaLibrary, WorkflowStudio, PromptStudio, TemplatesPage, SocialAccounts, Analytics, Settings } from "./libs";
 import { ProjectWorkspace } from "./project_pages";
+import { TestStudio } from "./test-studio";
+import { HistoryDetail } from "./history-detail";
 import { Spinner } from "./ui";
 
 function Authed() {
@@ -18,7 +20,7 @@ function Authed() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  if (loading) return <div className="grid min-h-screen place-items-center bg-ink-950 text-slate-300"><Spinner label="Loading workspace…" /></div>;
+  if (loading) return <div className="grid min-h-screen place-items-center bg-surface-inverse text-text-muted"><Spinner label="Loading workspace…" /></div>;
   if (!user) return <Login />;
 
   return (
@@ -31,6 +33,8 @@ function Authed() {
         <Route path="/production" element={<ProductionQueue />} />
         <Route path="/approvals" element={<ApprovalCenter />} />
         <Route path="/approvals/:videoId" element={<VideoReview />} />
+        <Route path="/test-studio/history/:runId" element={<HistoryDetail />} />
+        <Route path="/test-studio" element={<TestStudio />} />
         <Route path="/media" element={<MediaLibrary />} />
         <Route path="/workflows" element={<WorkflowStudio />} />
         <Route path="/prompts" element={<PromptStudio />} />

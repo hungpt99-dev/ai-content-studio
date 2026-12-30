@@ -4,8 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Content Studio</title>
-    <script type="module" crossorigin src="/assets/index-DlzNJEiR.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-vcrKPwk9.css">
+    <script>
+      try {
+        var saved = localStorage.getItem("studio_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-DUvfmhRb.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-n5HD0ZsQ.css">
   </head>
   <body>
     <div id="root"></div>

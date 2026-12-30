@@ -42,11 +42,11 @@ export function MediaLibrary() {
   return (
     <>
       <PageHeader title="Media Library" subtitle="Project-aware assets with license verification and usage tracking."
-        actions={<Select value={kind} onChange={(e) => { setKind(e.target.value); load(); }} className="max-w-[220px]">
+        actions={<Select value={kind} onChange={(e) => { setKind(e.target.value); load(); }} className="max-w-220">
         <option value="">All types</option>
         {["image","video","audio","font","logo","music","sfx","other"].map((k) => <option key={k} value={k}>{k}</option>)}
       </Select>} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={load} />}
       <div className="mb-3 grid gap-3 lg:grid-cols-[1fr,360px]">
         <Card>
@@ -55,19 +55,19 @@ export function MediaLibrary() {
             {items.length === 0 && <EmptyState title="No assets" hint="Upload an asset or ingest from a source URL." />}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+                <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
                   <th className="py-2 pr-3">Asset</th><th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Project</th>
                   <th className="py-2 pr-3">License</th><th className="py-2 pr-3">Verification</th><th className="py-2">Source</th>
                 </tr></thead>
                 <tbody>
                   {items.map((a: any) => (
-                    <tr key={a.id} className="border-t border-ink-700/60">
-                      <td className="py-2 pr-3"><div className="font-medium">{a.filename || a.name}</div><div className="text-[11px] text-ink-700/70">{a.mime_type || ""}{a.file_size ? ` · ${Math.round(a.file_size / 1024)} KB` : ""}</div></td>
+                    <tr key={a.id} className="border-t border-border-strong">
+                      <td className="py-2 pr-3"><div className="font-medium">{a.filename || a.name}</div><div className="text-xs text-text">{a.mime_type || ""}{a.file_size ? ` · ${Math.round(a.file_size / 1024)} KB` : ""}</div></td>
                       <td className="py-2 pr-3"><Badge tone="slate">{a.kind}</Badge></td>
                       <td className="py-2 pr-3 text-xs">{a.project_name || (a.project_id ? a.project_id.slice(0, 8) : "global")}</td>
                       <td className="py-2 pr-3 text-xs">{a.license || "—"}</td>
                       <td className="py-2 pr-3"><StatusBadge value={a.verification_status} /></td>
-                      <td className="py-2 text-xs">{a.source_url ? <a href={a.source_url} className="text-accent hover:underline" target="_blank" rel="noreferrer">source</a> : "—"}</td>
+                      <td className="py-2 text-xs">{a.source_url ? <a href={a.source_url} className="text-action hover:underline" target="_blank" rel="noreferrer">source</a> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -90,7 +90,7 @@ export function MediaLibrary() {
                 <Field label="Source URL" className="sm:col-span-2"><TextInput value={form.source_url} onChange={(e) => setForm({ ...form, source_url: e.target.value })} /></Field>
               </div>
               <Button onClick={upload} disabled={!file}>Upload</Button>
-              <p className="text-[11px] text-ink-700/70">Uploads are recorded with a license and verification status. Unverified assets are not treated as commercially reusable.</p>
+              <p className="text-xs text-text">Uploads are recorded with a license and verification status. Unverified assets are not treated as commercially reusable.</p>
             </div>
           </CardBody>
         </Card>
@@ -153,18 +153,18 @@ export function WorkflowStudio() {
     <>
       <PageHeader title="Workflow Studio" subtitle="Logical project workflows and stage configuration. Approved definitions are what execution uses; n8n implementations are not silently modified."
         actions={<Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="max-w-xs"><option value="">Select a project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={loadWorkflow} />}
       <div className="mb-3 grid gap-3 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Workflow templates</CardTitle></CardHeader>
           <CardBody>
             {templates.length === 0 && <EmptyState title="No templates" />}
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {templates.map((t: any) => (
                 <li key={t.id} className="py-2">
                   <div className="text-sm font-medium">{t.name}</div>
-                  <div className="text-xs text-ink-700/70">{t.description || t.kind}</div>
+                  <div className="text-xs text-text">{t.description || t.kind}</div>
                 </li>
               ))}
             </ul>
@@ -177,7 +177,7 @@ export function WorkflowStudio() {
             {workflow && (
               <>
                 <div className="text-sm font-medium">{workflow.name} v{workflow.current_version} <StatusBadge value={workflow.status} /></div>
-                <div className="mt-1 text-xs text-ink-700/70">Stages: {workflow.stages?.length || 0} · Trigger: {workflow.trigger_type || "manual"} {workflow.schedule_cron ? `(${workflow.schedule_cron})` : ""}</div>
+                <div className="mt-1 text-xs text-text">Stages: {workflow.stages?.length || 0} · Trigger: {workflow.trigger_type || "manual"} {workflow.schedule_cron ? `(${workflow.schedule_cron})` : ""}</div>
                 <div className="mt-2">
                   <Field label="Changelog"><TextInput value={changelog} onChange={(e) => setChangelog(e.target.value)} placeholder="What changed in this version?" /></Field>
                 </div>
@@ -197,29 +197,29 @@ export function WorkflowStudio() {
           <CardBody>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+                <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
                   <th className="py-2 pr-3">#</th><th className="py-2 pr-3">Enabled</th><th className="py-2 pr-3">Stage</th>
                   <th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Prompt</th><th className="py-2 pr-3">Approval</th>
                   <th className="py-2 pr-3">Timeout</th><th className="py-2 pr-3">Retry</th><th className="py-2">Model</th>
                 </tr></thead>
                 <tbody>
                   {stages.map((s: any, i: number) => (
-                    <tr key={s.id || i} className="border-t border-ink-700/60">
-                      <td className="py-2 pr-3 text-ink-700/70">{i + 1}</td>
+                    <tr key={s.id || i} className="border-t border-border-strong">
+                      <td className="py-2 pr-3 text-text">{i + 1}</td>
                       <td className="py-2 pr-3"><input type="checkbox" checked={!!s.enabled} onChange={(e) => toggle(i, e.target.checked)} /></td>
-                      <td className="py-2 pr-3"><input value={s.name || ""} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], name: e.target.value }; setStages(n); }} className="w-full rounded border border-ink-700/70 px-2 py-1 text-sm" /></td>
+                      <td className="py-2 pr-3"><input value={s.name || ""} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], name: e.target.value }; setStages(n); }} className="w-full rounded border border-border-strong px-2 py-1 text-sm" /></td>
                       <td className="py-2 pr-3 text-xs">{s.type}</td>
                       <td className="py-2 pr-3 text-xs">{s.prompt_id ? s.prompt_id.slice(0, 8) : "—"}</td>
                       <td className="py-2 pr-3"><input type="checkbox" checked={!!s.approval_required} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], approval_required: e.target.checked }; setStages(n); }} /></td>
-                      <td className="py-2 pr-3"><input type="number" value={s.timeout_s ?? 300} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], timeout_s: Number(e.target.value) }; setStages(n); }} className="w-20 rounded border border-ink-700/70 px-2 py-1 text-sm" /></td>
-                      <td className="py-2 pr-3"><input type="number" value={s.retry ?? 0} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], retry: Number(e.target.value) }; setStages(n); }} className="w-16 rounded border border-ink-700/70 px-2 py-1 text-sm" /></td>
+                      <td className="py-2 pr-3"><input type="number" value={s.timeout_s ?? 300} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], timeout_s: Number(e.target.value) }; setStages(n); }} className="w-20 rounded border border-border-strong px-2 py-1 text-sm" /></td>
+                      <td className="py-2 pr-3"><input type="number" value={s.retry ?? 0} onChange={(e) => { const n = [...stages]; n[i] = { ...n[i], retry: Number(e.target.value) }; setStages(n); }} className="w-16 rounded border border-border-strong px-2 py-1 text-sm" /></td>
                       <td className="py-2 text-xs">{s.model || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[11px] text-ink-700/70">Stage configuration is versioned. Execution only runs active versions; disabled stages are skipped.</p>
+            <p className="mt-2 text-xs text-text">Stage configuration is versioned. Execution only runs active versions; disabled stages are skipped.</p>
           </CardBody>
         </Card>
       )}
@@ -228,11 +228,11 @@ export function WorkflowStudio() {
         <CardHeader><CardTitle>Recent executions</CardTitle></CardHeader>
         <CardBody>
           {execs.length === 0 && <EmptyState title="No executions" />}
-          <ul className="divide-y divide-ink-700/60">
+          <ul className="divide-y divide-border">
             {execs.map((e: any) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between py-2 text-xs">
                 <span>{e.id.slice(0, 8)} · <StatusBadge value={e.status} /> · {e.current_stage || "—"}</span>
-                <span className="text-ink-700/70">{e.error || e.started_at ? new Date(e.started_at || e.finished_at).toLocaleString() : ""}</span>
+                <span className="text-text">{e.error || e.started_at ? new Date(e.started_at || e.finished_at).toLocaleString() : ""}</span>
               </li>
             ))}
           </ul>
@@ -303,7 +303,7 @@ export function PromptStudio() {
     <>
       <PageHeader title="AI Prompt Studio" subtitle="Project-owned prompt libraries with version history, assignments and a safe test playground."
         actions={<Button onClick={() => setCreating(true)}>New prompt</Button>} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={load} />}
       <div className="grid gap-4 lg:grid-cols-[320px,1fr]">
         <Card>
@@ -313,9 +313,9 @@ export function PromptStudio() {
             <ul className="space-y-1">
               {prompts.map((p) => (
                 <li key={p.id}>
-                  <button onClick={() => open(p)} className={`block w-full rounded-lg px-2 py-1.5 text-left text-sm ${selected?.id === p.id ? "bg-accent/10 font-medium text-accent-dark" : "hover:bg-ink-100"}`}>
+                  <button onClick={() => open(p)} className={`block w-full rounded-lg px-2 py-1.5 text-left text-sm ${selected?.id === p.id ? "bg-action-soft font-medium text-action" : "hover:bg-surface-sunken"}`}>
                     {p.name}
-                    <div className="text-[11px] text-ink-700/70">{p.category} · v{p.current_version || p.version || "?"} {p.is_archived ? "· archived" : ""}</div>
+                    <div className="text-xs text-text">{p.category} · v{p.current_version || p.version || "?"} {p.is_archived ? "· archived" : ""}</div>
                   </button>
                 </li>
               ))}
@@ -367,18 +367,18 @@ export function PromptStudio() {
               </div>
               <div className="mt-2 flex gap-2">
                 <Button onClick={runTest} disabled={!selected}>Run test</Button>
-                {!selected && <span className="text-xs text-ink-700/70">Select a prompt first.</span>}
+                {!selected && <span className="text-xs text-text">Select a prompt first.</span>}
               </div>
-              {output && <pre className="mt-2 max-h-[260px] overflow-auto rounded-lg bg-ink-950 p-3 text-[11px] whitespace-pre-wrap text-emerald-200">{output}</pre>}
-              <p className="mt-2 text-[11px] text-ink-700/70">Test runs are not saved to production prompts. Saving creates an explicit new version.</p>
+              {output && <pre className="mt-2 max-h-260 overflow-auto rounded-lg bg-surface-inverse p-3 text-xs whitespace-pre-wrap text-inverse">{output}</pre>}
+              <p className="mt-2 text-xs text-text">Test runs are not saved to production prompts. Saving creates an explicit new version.</p>
             </CardBody>
           </Card>
         </div>
       </div>
 
       {creating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/50 p-4" onClick={() => setCreating(false)}>
-          <div className="w-full max-w-lg rounded-xl2 bg-white p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4" onClick={() => setCreating(false)}>
+          <div className="w-full max-w-lg rounded-xl2 bg-surface p-5" onClick={(e) => e.stopPropagation()}>
             <div className="text-base font-semibold">New prompt</div>
             <div className="mt-3 grid gap-2">
               <Field label="Name"><TextInput id="np-name" /></Field>
@@ -435,7 +435,7 @@ export function TemplatesPage() {
     <>
       <PageHeader title="Templates" subtitle="Video, layout and subtitle templates with project ownership and active status."
         actions={<Button onClick={create}>Create template</Button>} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={load} />}
       <div className="mb-3 grid gap-2 sm:grid-cols-4">
         <TextInput placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -451,13 +451,13 @@ export function TemplatesPage() {
           {items.length === 0 && <EmptyState title="No templates" hint="Create a template or import one from the renderer library." />}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+              <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
                 <th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Kind</th><th className="py-2 pr-3">Project</th><th className="py-2 pr-3">Status</th><th className="py-2">Active</th>
               </tr></thead>
               <tbody>
                 {items.map((t) => (
-                  <tr key={t.id} className="border-t border-ink-700/60">
-                    <td className="py-2 pr-3"><div className="font-medium">{t.name}</div><div className="text-[11px] text-ink-700/70">v{t.version}</div></td>
+                  <tr key={t.id} className="border-t border-border-strong">
+                    <td className="py-2 pr-3"><div className="font-medium">{t.name}</div><div className="text-xs text-text">v{t.version}</div></td>
                     <td className="py-2 pr-3"><Badge tone="slate">{t.kind}</Badge></td>
                     <td className="py-2 pr-3 text-xs">{t.project_name || "shared"}</td>
                     <td className="py-2 pr-3"><StatusBadge value={t.status} /></td>
@@ -512,22 +512,22 @@ export function SocialAccounts() {
   return (
     <>
       <PageHeader title="Social Accounts" subtitle="Connect publishing accounts per project, inspect capabilities and retry failed publishing."
-        actions={<Select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} className="max-w-[200px]">
+        actions={<Select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} className="max-w-200">
         {["tiktok","youtube","facebook","instagram","x","linkedin"].map((p) => <option key={p} value={p}>{p}</option>)}
       </Select>} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={load} />}
       <div className="mb-3 grid gap-3 lg:grid-cols-[1fr,360px]">
         <Card>
           <CardHeader><CardTitle>Accounts ({accounts.length})</CardTitle></CardHeader>
           <CardBody>
             {accounts.length === 0 && <EmptyState title="No accounts" hint="Connect a platform account to enable publishing." />}
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {accounts.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between py-2">
                   <div>
                     <div className="text-sm font-medium">{a.account_label} <Badge tone="slate">{a.platform}</Badge></div>
-                    <div className="text-xs text-ink-700/70">{a.handle || a.platform_account_id || "—"} · {a.status}</div>
+                    <div className="text-xs text-text">{a.handle || a.platform_account_id || "—"} · {a.status}</div>
                   </div>
                   <div className="flex gap-2">
                     <Button size="sm" variant="danger" onClick={() => disconnect(a.id)}>Disconnect</Button>
@@ -545,7 +545,7 @@ export function SocialAccounts() {
               <Field label="Handle / id"><TextInput value={form.handle} onChange={(e) => setForm({ ...form, handle: e.target.value })} /></Field>
               <Field label="Capabilities (JSON)"><Textarea rows={2} value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} /></Field>
               <Button onClick={connect}>Connect</Button>
-              <p className="text-[11px] text-ink-700/70">Credentials are stored server-side and never returned to the browser.</p>
+              <p className="text-xs text-text">Credentials are stored server-side and never returned to the browser.</p>
             </div>
           </CardBody>
         </Card>
@@ -557,12 +557,12 @@ export function SocialAccounts() {
           {jobs.length === 0 && <EmptyState title="No publishing jobs" hint="Submit approved content to a connected account to create a job." />}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+              <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
                 <th className="py-2 pr-3">Job</th><th className="py-2 pr-3">Content</th><th className="py-2 pr-3">Account</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Created</th><th className="py-2">Action</th>
               </tr></thead>
               <tbody>
                 {jobs.map((j) => (
-                  <tr key={j.id} className="border-t border-ink-700/60">
+                  <tr key={j.id} className="border-t border-border-strong">
                     <td className="py-2 pr-3 font-mono text-xs">{j.id.slice(0, 8)}</td>
                     <td className="py-2 pr-3 text-xs">{j.content_title || j.content_id?.slice(0, 8)}</td>
                     <td className="py-2 pr-3 text-xs">{j.account_label || j.social_account_id?.slice(0, 8)}</td>
@@ -611,8 +611,8 @@ export function Analytics() {
         <Select value={filters.project_id} onChange={(e) => setFilters({ ...filters, project_id: e.target.value })}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         <TextInput placeholder="Platform" value={filters.platform} onChange={(e) => setFilters({ ...filters, platform: e.target.value })} />
         <TextInput placeholder="Format" value={filters.fmt} onChange={(e) => setFilters({ ...filters, fmt: e.target.value })} />
-        <input type="date" value={filters.start} onChange={(e) => setFilters({ ...filters, start: e.target.value })} className="rounded-lg border border-ink-700/70 bg-white px-3 py-2 text-sm" />
-        <input type="date" value={filters.end} onChange={(e) => setFilters({ ...filters, end: e.target.value })} className="rounded-lg border border-ink-700/70 bg-white px-3 py-2 text-sm" />
+        <input type="date" value={filters.start} onChange={(e) => setFilters({ ...filters, start: e.target.value })} className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm" />
+        <input type="date" value={filters.end} onChange={(e) => setFilters({ ...filters, end: e.target.value })} className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm" />
         <Button variant="secondary" onClick={load}>Apply</Button>
       </div>
       <div className="mb-3 grid gap-3 sm:grid-cols-4">
@@ -627,13 +627,13 @@ export function Analytics() {
           {items.length === 0 && <EmptyState title="No imported metrics" hint="Connect accounts or ingest platform metrics to populate analytics." />}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+              <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
                 <th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Project</th><th className="py-2 pr-3">Platform</th><th className="py-2 pr-3">Views</th>
                 <th className="py-2 pr-3">Likes</th><th className="py-2 pr-3">Comments</th><th className="py-2 pr-3">Shares</th><th className="py-2">Source</th>
               </tr></thead>
               <tbody>
                 {items.map((r) => (
-                  <tr key={r.id} className="border-t border-ink-700/60">
+                  <tr key={r.id} className="border-t border-border-strong">
                     <td className="py-2 pr-3">{r.metric_date}</td>
                     <td className="py-2 pr-3 text-xs">{r.project_id?.slice(0, 8)}</td>
                     <td className="py-2 pr-3"><Badge tone="slate">{r.platform}</Badge></td>
@@ -641,13 +641,13 @@ export function Analytics() {
                     <td className="py-2 pr-3">{r.likes}</td>
                     <td className="py-2 pr-3">{r.comments}</td>
                     <td className="py-2 pr-3">{r.shares}</td>
-                    <td className="py-2 text-xs text-ink-700/70">{r.source}</td>
+                    <td className="py-2 text-xs text-text">{r.source}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-ink-700/70">Imported snapshots are labelled imported. Calculated metrics (engagement rate, totals) are derived from these rows only.</p>
+          <p className="mt-2 text-xs text-text">Imported snapshots are labelled imported. Calculated metrics (engagement rate, totals) are derived from these rows only.</p>
         </CardBody>
       </Card>
     </>
@@ -679,7 +679,7 @@ export function Settings() {
   return (
     <>
       <PageHeader title="System Settings" subtitle="Health, audit trail, users and provider connections. Secrets are never exposed." />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
+      {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
       {err && <ErrorState message={err} onRetry={load} />}
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
         <StatCard label="Database schema" value={status?.database || "—"} />
@@ -691,10 +691,10 @@ export function Settings() {
         <Card>
           <CardHeader><CardTitle>Users</CardTitle></CardHeader>
           <CardBody>
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {users.map((u) => (
                 <li key={u.id} className="flex flex-wrap items-center justify-between py-2 text-sm">
-                  <span>{u.display_name || u.email}<span className="ml-2 text-xs text-ink-700/70">{u.email} · {u.global_role}</span></span>
+                  <span>{u.display_name || u.email}<span className="ml-2 text-xs text-text">{u.email} · {u.global_role}</span></span>
                   <Badge tone={u.is_active ? "green" : "red"}>{u.is_active ? "active" : "inactive"}</Badge>
                 </li>
               ))}
@@ -715,10 +715,10 @@ export function Settings() {
           <CardHeader><CardTitle>Provider connections</CardTitle></CardHeader>
           <CardBody>
             {providers.length === 0 && <EmptyState title="No providers configured" hint="Configure global provider connections in the AI configuration; secrets stay server-side." />}
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {providers.map((p) => (
                 <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{p.name || p.provider}<span className="ml-2 text-xs text-ink-700/70">{p.provider} · v{p.version}</span></span>
+                  <span>{p.name || p.provider}<span className="ml-2 text-xs text-text">{p.provider} · v{p.version}</span></span>
                   <StatusBadge value={p.status} />
                 </li>
               ))}
@@ -731,11 +731,11 @@ export function Settings() {
         <CardHeader><CardTitle>Audit trail (recent)</CardTitle></CardHeader>
         <CardBody>
           {audit.length === 0 && <EmptyState title="No audit events" />}
-          <ul className="divide-y divide-ink-700/60">
+          <ul className="divide-y divide-border">
             {audit.slice(0, 30).map((a, i) => (
               <li key={a.id || i} className="flex flex-wrap items-center justify-between py-1.5 text-xs">
-                <span>{a.action} <span className="text-ink-700/70">· {a.target_type} {a.target_id ? a.target_id.slice(0, 8) : ""}</span></span>
-                <span className="text-ink-700/70">{a.actor_email || a.actor_id?.slice(0, 8)} · {a.created_at ? new Date(a.created_at).toLocaleString() : ""}</span>
+                <span>{a.action} <span className="text-text">· {a.target_type} {a.target_id ? a.target_id.slice(0, 8) : ""}</span></span>
+                <span className="text-text">{a.actor_email || a.actor_id?.slice(0, 8)} · {a.created_at ? new Date(a.created_at).toLocaleString() : ""}</span>
               </li>
             ))}
           </ul>

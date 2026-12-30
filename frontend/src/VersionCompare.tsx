@@ -52,7 +52,7 @@ export function VersionCompare({ current, previous, script, scriptPrevious }: {
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle>Version comparison</CardTitle>
-          <div className="mt-1 text-xs text-ink-700/70">
+          <div className="mt-1 text-xs text-text">
             Current v{current.version}
             {previous ? ` vs v${previous.version}` : " (first version)"}
           </div>
@@ -60,7 +60,7 @@ export function VersionCompare({ current, previous, script, scriptPrevious }: {
         <div className="flex gap-1">
           {(["metadata", "diff", "side"] as const).map((m) => (
             <button key={m} onClick={() => setMode(m)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${mode === m ? "bg-accent text-white" : "bg-ink-100 text-ink-800"}`}>
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${mode === m ? "bg-action text-text-inverse" : "bg-surface-sunken text-text"}`}>
               {m === "metadata" ? "Metadata" : m === "diff" ? "Script diff" : "Side by side"}
             </button>
           ))}
@@ -86,24 +86,24 @@ export function VersionCompare({ current, previous, script, scriptPrevious }: {
                   ["Render hash", current.render_hash ? current.render_hash.slice(0, 16) + "…" : "—"],
                   ["Created", current.created_at ? new Date(current.created_at).toLocaleString() : "—"],
                 ].map(([k, v]) => (
-                  <tr key={k} className="border-b border-ink-700/40">
-                    <td className="py-1.5 pr-3 text-ink-700/70">{k}</td>
-                    <td className="py-1.5 font-medium text-ink-900">{v}</td>
+                  <tr key={k} className="border-b border-border-strong">
+                    <td className="py-1.5 pr-3 text-text">{k}</td>
+                    <td className="py-1.5 font-medium text-text">{v}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div className="rounded-lg border border-ink-700/60 p-3">
-              <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-ink-700/70">Checks</div>
+            <div className="rounded-lg border border-border-strong p-3">
+              <div className="mb-1 text-xs font-medium uppercase tracking-wide text-text">Checks</div>
               {current.qc?.checks?.length ? (
                 <ul className="space-y-1 text-xs">
                   {current.qc.checks.map((c: any, i: number) => (
                     <li key={i} className="flex justify-between gap-2"><span>{c.name ?? c.check ?? `check ${i + 1}`}</span>
-                      <span className={c.passed === false ? "text-red-700" : "text-emerald-700"}>{c.passed === false ? "FAIL" : "PASS"}</span>
+                      <span className={c.passed === false ? "text-danger" : "text-success"}>{c.passed === false ? "FAIL" : "PASS"}</span>
                     </li>
                   ))}
                 </ul>
-              ) : <div className="text-xs text-ink-700/70">No detailed QC checks recorded.</div>}
+              ) : <div className="text-xs text-text">No detailed QC checks recorded.</div>}
             </div>
           </div>
         )}
@@ -111,9 +111,9 @@ export function VersionCompare({ current, previous, script, scriptPrevious }: {
         {mode === "diff" && (
           <div>
             {lines.length ? (
-              <pre className="max-h-[420px] overflow-auto rounded-lg bg-ink-950 p-3 text-[11px] leading-5 text-emerald-200">
+              <pre className="max-h-420 overflow-auto rounded-lg bg-chrome p-3 text-xs leading-5 text-chrome-text">
                 {lines.map((l, i) => (
-                  <div key={i} className={l.startsWith("+") ? "text-emerald-300" : l.startsWith("-") ? "text-red-300" : "text-slate-400"}>{l}</div>
+                  <div key={i} className={l.startsWith("+") ? "text-chrome-text" : l.startsWith("-") ? "text-chrome-text" : "text-chrome-muted"}>{l}</div>
                 ))}
               </pre>
             ) : (

@@ -57,13 +57,13 @@ export function ProjectWorkspace() {
 
   return (
     <>
-      <div className="mb-2 text-xs"><Link to="/projects" className="text-ink-700/70 hover:text-accent">← Projects</Link></div>
+      <div className="mb-2 text-xs"><Link to="/projects" className="text-text hover:text-action">← Projects</Link></div>
       <PageHeader title={project.name} subtitle={`${project.slug} · ${project.status}`}
         actions={<StatusBadge value={project.status} />} />
-      <div className="mb-3 flex gap-1 overflow-x-auto border-b border-ink-700/60">
+      <div className="mb-3 flex gap-1 overflow-x-auto border-b border-border-strong">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-accent text-accent" : "border-transparent text-ink-700/70 hover:text-ink-900"}`}>
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-action text-action" : "border-transparent text-text hover:text-text"}`}>
             {t.label}
           </button>
         ))}
@@ -107,9 +107,9 @@ function ProjectOverview({ projectId }: { projectId: string }) {
             <ul className="space-y-2">
               {recent.slice(0, 10).map((a: any, i: number) => (
                 <li key={i} className="flex items-start gap-2 text-xs">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-action" />
                   <span>{a.action || a.type}</span>
-                  <span className="ml-auto text-ink-700/60">{a.created_at ? new Date(a.created_at).toLocaleString() : ""}</span>
+                  <span className="ml-auto text-text-muted">{a.created_at ? new Date(a.created_at).toLocaleString() : ""}</span>
                 </li>
               ))}
             </ul>
@@ -119,11 +119,11 @@ function ProjectOverview({ projectId }: { projectId: string }) {
           <CardHeader><CardTitle>Production pipeline</CardTitle></CardHeader>
           <CardBody>
             {execs.length === 0 && <EmptyState title="No executions" />}
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {execs.map((e: any) => (
                 <li key={e.id} className="flex items-center justify-between py-2 text-xs">
                   <span>{e.id.slice(0, 8)} · <StatusBadge value={e.status} /> · {e.current_stage || "—"}</span>
-                  <span className="text-ink-700/70">{e.error || (e.started_at ? new Date(e.started_at).toLocaleString() : "")}</span>
+                  <span className="text-text">{e.error || (e.started_at ? new Date(e.started_at).toLocaleString() : "")}</span>
                 </li>
               ))}
             </ul>
@@ -136,7 +136,7 @@ function ProjectOverview({ projectId }: { projectId: string }) {
       <Card className="mt-3">
         <CardHeader><CardTitle>Content performance</CardTitle></CardHeader>
         <CardBody>
-          <div className="text-xs text-ink-700/80">Use Analytics for imported metrics. Missing metrics are shown as unavailable, not zero.</div>
+          <div className="text-xs text-text">Use Analytics for imported metrics. Missing metrics are shown as unavailable, not zero.</div>
         </CardBody>
       </Card>
     </>
@@ -158,13 +158,13 @@ function ProjectContent({ projectId }: { projectId: string }) {
         {items.length === 0 && <EmptyState title="No content" hint="Create content or submit an idea for production." />}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
+            <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
               <th className="py-2 pr-3">Title</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Version</th><th className="py-2 pr-3">Format</th><th className="py-2">Open</th>
             </tr></thead>
             <tbody>
               {items.map((c) => (
-                <tr key={c.id} className="border-t border-ink-700/60">
-                  <td className="py-2 pr-3"><button className="font-medium text-ink-900 hover:text-accent" onClick={() => navigate(`/content/${c.id}`)}>{c.title}</button></td>
+                <tr key={c.id} className="border-t border-border-strong">
+                  <td className="py-2 pr-3"><button className="font-medium text-text hover:text-action" onClick={() => navigate(`/content/${c.id}`)}>{c.title}</button></td>
                   <td className="py-2 pr-3"><StatusBadge value={c.status} /></td>
                   <td className="py-2 pr-3">v{c.current_version}</td>
                   <td className="py-2 pr-3 text-xs">{c.format || "—"}</td>
@@ -191,11 +191,11 @@ function ProjectProduction({ projectId }: { projectId: string }) {
       <CardBody>
         {err && <ErrorState message={err} />}
         {execs.length === 0 && <EmptyState title="No executions" />}
-        <ul className="divide-y divide-ink-700/60">
+        <ul className="divide-y divide-border">
           {execs.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between py-2 text-xs">
               <span>{e.id.slice(0, 8)} · <StatusBadge value={e.status} /> · stage {e.current_stage || "—"}</span>
-              <span className="text-ink-700/70">{e.error || (e.started_at ? new Date(e.started_at).toLocaleString() : "")}</span>
+              <span className="text-text">{e.error || (e.started_at ? new Date(e.started_at).toLocaleString() : "")}</span>
             </li>
           ))}
         </ul>
@@ -215,9 +215,9 @@ function ProjectReview({ projectId }: { projectId: string }) {
         {items.length === 0 && <EmptyState title="No items waiting for review" />}
         <div className="grid gap-2 sm:grid-cols-2">
           {items.map((v: any) => (
-            <div key={v.id} className="rounded-lg border border-ink-700/60 p-2">
+            <div key={v.id} className="rounded-lg border border-border-strong p-2">
               <div className="text-sm font-medium">{v.content_title || v.title} <StatusBadge value={v.status} /></div>
-              <div className="text-xs text-ink-700/70">v{v.version} · {v.qc_status ? `QC ${v.qc_status}` : "QC —"}</div>
+              <div className="text-xs text-text">v{v.version} · {v.qc_status ? `QC ${v.qc_status}` : "QC —"}</div>
               <Button size="sm" variant="secondary" onClick={() => navigate(`/approvals/${v.id}`)} className="mt-2">Review</Button>
             </div>
           ))}
@@ -237,10 +237,10 @@ function ProjectWorkflow({ projectId }: { projectId: string }) {
     <Card>
       <CardHeader><CardTitle>{wf.name} v{wf.current_version} <StatusBadge value={wf.status} /></CardTitle></CardHeader>
       <CardBody>
-        <div className="mb-2 text-xs text-ink-700/70">Trigger: {wf.trigger_type || "manual"} {wf.schedule_cron ? `· ${wf.schedule_cron}` : ""} · Stages: {wf.stages?.length || 0}</div>
+        <div className="mb-2 text-xs text-text">Trigger: {wf.trigger_type || "manual"} {wf.schedule_cron ? `· ${wf.schedule_cron}` : ""} · Stages: {wf.stages?.length || 0}</div>
         <ol className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
           {(wf.stages || []).map((s: any, i: number) => (
-            <li key={s.id || i} className={`rounded-lg border px-2 py-1 text-xs ${s.enabled ? "border-ink-700/60" : "border-dashed text-ink-700/60"}`}>
+            <li key={s.id || i} className={`rounded-lg border px-2 py-1 text-xs ${s.enabled ? "border-border-strong" : "border-dashed text-text-muted"}`}>
               <div className="font-medium">{i + 1}. {s.name}</div>
               <div>{s.type}{s.approval_required ? " · approval required" : ""}{s.enabled ? "" : " · disabled"}</div>
             </li>
@@ -268,8 +268,8 @@ function ProjectAi({ projectId }: { projectId: string }) {
         <CardBody>
           {err && <ErrorState message={err} />}
           {!config && !err && <Spinner />}
-          {config && <pre className="max-h-[420px] overflow-auto rounded-lg bg-ink-950 p-3 text-[11px] text-emerald-200">{JSON.stringify(config, null, 2)}</pre>}
-          <p className="mt-2 text-[11px] text-ink-700/70">Secrets are never returned or displayed. Task-specific models fall back to the default connection when set.</p>
+          {config && <pre className="max-h-420 overflow-auto rounded-lg bg-surface-inverse p-3 text-xs text-inverse">{JSON.stringify(config, null, 2)}</pre>}
+          <p className="mt-2 text-xs text-text">Secrets are never returned or displayed. Task-specific models fall back to the default connection when set.</p>
         </CardBody>
       </Card>
       <div className="space-y-3">
@@ -277,15 +277,15 @@ function ProjectAi({ projectId }: { projectId: string }) {
           <CardHeader><CardTitle>Project prompts ({prompts.length})</CardTitle></CardHeader>
           <CardBody>
             {prompts.length === 0 && <EmptyState title="No project prompts" hint="Prompts inherit global defaults when not project-owned." />}
-            <ul className="divide-y divide-ink-700/60">
-              {prompts.map((p) => <li key={p.id} className="py-1.5 text-sm">{p.name}<span className="ml-2 text-xs text-ink-700/70">{p.category}</span></li>)}
+            <ul className="divide-y divide-border">
+              {prompts.map((p) => <li key={p.id} className="py-1.5 text-sm">{p.name}<span className="ml-2 text-xs text-text">{p.category}</span></li>)}
             </ul>
           </CardBody>
         </Card>
         <Card>
           <CardHeader><CardTitle>Provider connections ({providers.length})</CardTitle></CardHeader>
           <CardBody>
-            <ul className="divide-y divide-ink-700/60">
+            <ul className="divide-y divide-border">
               {providers.map((p) => <li key={p.id} className="flex items-center justify-between py-1.5 text-sm"><span>{p.name || p.provider}</span><StatusBadge value={p.status} /></li>)}
             </ul>
           </CardBody>
@@ -307,14 +307,14 @@ function ProjectPrompts({ projectId }: { projectId: string }) {
         {prompts.length === 0 && <EmptyState title="No prompts" />}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {prompts.map((p) => (
-            <div key={p.id} className="rounded-lg border border-ink-700/60 p-2">
+            <div key={p.id} className="rounded-lg border border-border-strong p-2">
               <div className="text-sm font-medium">{p.name}</div>
-              <div className="text-xs text-ink-700/70">{p.category} · v{p.current_version || p.version || "?"}</div>
-              <div className="mt-1 text-[11px] text-ink-700/70">{p.is_archived ? "archived" : "active"}</div>
+              <div className="text-xs text-text">{p.category} · v{p.current_version || p.version || "?"}</div>
+              <div className="mt-1 text-xs text-text">{p.is_archived ? "archived" : "active"}</div>
             </div>
           ))}
         </div>
-        <div className="mt-2 text-xs text-ink-700/70">Open the AI Prompt Studio to edit, version or test prompts.</div>
+        <div className="mt-2 text-xs text-text">Open the AI Prompt Studio to edit, version or test prompts.</div>
       </CardBody>
     </Card>
   );
@@ -330,14 +330,14 @@ function ProjectMedia({ projectId }: { projectId: string }) {
         {items.length === 0 && <EmptyState title="No assets" />}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((a) => (
-            <div key={a.id} className="rounded-lg border border-ink-700/60 p-2">
+            <div key={a.id} className="rounded-lg border border-border-strong p-2">
               <div className="text-sm font-medium">{a.filename || a.name}</div>
-              <div className="text-xs text-ink-700/70">{a.kind} · {a.license || "no license"}</div>
+              <div className="text-xs text-text">{a.kind} · {a.license || "no license"}</div>
               <div className="mt-1"><StatusBadge value={a.verification_status} /></div>
             </div>
           ))}
         </div>
-        <div className="mt-2 text-xs text-ink-700/70">Use the Media Library to upload or replace assets.</div>
+        <div className="mt-2 text-xs text-text">Use the Media Library to upload or replace assets.</div>
       </CardBody>
     </Card>
   );
@@ -352,7 +352,7 @@ function ProjectTemplates({ projectId }: { projectId: string }) {
       <CardBody>
         {items.length === 0 && <EmptyState title="No templates" />}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {items.map((t) => <div key={t.id} className="rounded-lg border border-ink-700/60 p-2"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-ink-700/70">{t.kind} · v{t.version}</div><StatusBadge value={t.status} /></div>)}
+          {items.map((t) => <div key={t.id} className="rounded-lg border border-border-strong p-2"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-text">{t.kind} · v{t.version}</div><StatusBadge value={t.status} /></div>)}
         </div>
       </CardBody>
     </Card>
@@ -374,17 +374,17 @@ function ProjectPublishing({ projectId }: { projectId: string }) {
         <CardHeader><CardTitle>Assigned accounts ({accounts.length})</CardTitle></CardHeader>
         <CardBody>
           {accounts.length === 0 && <EmptyState title="No accounts assigned" hint="Connect accounts globally, then assign them to this project." />}
-          <ul className="divide-y divide-ink-700/60">
-            {accounts.map((a) => <li key={a.id} className="py-1.5 text-sm">{a.account_label || a.platform}<span className="ml-2 text-xs text-ink-700/70">{a.platform} · {a.status}</span></li>)}
+          <ul className="divide-y divide-border">
+            {accounts.map((a) => <li key={a.id} className="py-1.5 text-sm">{a.account_label || a.platform}<span className="ml-2 text-xs text-text">{a.platform} · {a.status}</span></li>)}
           </ul>
         </CardBody>
       </Card>
       <Card>
         <CardHeader><CardTitle>Publishing jobs ({jobs.length})</CardTitle></CardHeader>
         <CardBody>
-          {msg && <div className="mb-2 rounded bg-accent/10 px-2 py-1 text-xs text-accent-dark">{msg}</div>}
+          {msg && <div className="mb-2 rounded bg-action-soft px-2 py-1 text-xs text-action">{msg}</div>}
           {jobs.length === 0 && <EmptyState title="No jobs" />}
-          <ul className="divide-y divide-ink-700/60">
+          <ul className="divide-y divide-border">
             {jobs.map((j) => (
               <li key={j.id} className="flex items-center justify-between py-1.5 text-xs">
                 <span>{j.id.slice(0, 8)} · {j.content_title || j.content_id?.slice(0, 8)}</span>
@@ -415,7 +415,7 @@ function ProjectAnalytics({ projectId }: { projectId: string }) {
         <CardHeader><CardTitle>Snapshot rows ({items.length})</CardTitle></CardHeader>
         <CardBody>
           {items.length === 0 && <EmptyState title="No imported metrics" hint="Metrics appear after platform ingestion or manual import." />}
-          <ul className="divide-y divide-ink-700/60">
+          <ul className="divide-y divide-border">
             {items.map((r) => <li key={r.id} className="flex flex-wrap items-center justify-between py-1.5 text-xs"><span>{r.metric_date} · <Badge tone="slate">{r.platform}</Badge></span><span>views {r.views} · likes {r.likes} · comments {r.comments} · shares {r.shares}</span></li>)}
           </ul>
         </CardBody>
@@ -455,7 +455,7 @@ function ProjectSettings({ project }: { project: Project }) {
       <Card>
         <CardHeader><CardTitle>Project settings</CardTitle></CardHeader>
         <CardBody>
-          {msg && <div className="mb-2 rounded bg-accent/10 px-2 py-1 text-xs text-accent-dark">{msg}</div>}
+          {msg && <div className="mb-2 rounded bg-action-soft px-2 py-1 text-xs text-action">{msg}</div>}
           <div className="grid gap-2 sm:grid-cols-2">
             <Field label="Name"><TextInput value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Description"><TextInput value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
@@ -469,7 +469,7 @@ function ProjectSettings({ project }: { project: Project }) {
       <Card>
         <CardHeader><CardTitle>Danger zone</CardTitle></CardHeader>
         <CardBody>
-          <p className="mb-2 text-xs text-ink-700/80">Archive hides the project from daily queues but keeps data. Delete requires typing the project name and fails if dependencies exist.</p>
+          <p className="mb-2 text-xs text-text">Archive hides the project from daily queues but keeps data. Delete requires typing the project name and fails if dependencies exist.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={duplicate}>Duplicate project</Button>
             <Button variant="ghost" onClick={archive}>Archive</Button>

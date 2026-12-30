@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "./api";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, StatCard, StatusBadge, Spinner, EmptyState, ErrorState, PageHeader, Select, Textarea, Field } from "./ui";
+import {
+  Badge, Button, Card, CardBody, CardHeader, CardTitle, StatusBadge, Spinner, EmptyState, ErrorState,
+  PageHeader, Select, Textarea, Field, CostBadge, CostSummary, CostBreakdown, DataTable, FilterBar,
+  SearchInput, Timeline, ActivityFeed, ApprovalPanel, ConfirmationDialog, MetricCard,
+} from "./ui";
 import { VideoPlayer } from "./VideoPlayer";
 import { TimestampComments } from "./TimestampComments";
 import { VersionCompare } from "./VersionCompare";
@@ -34,10 +38,10 @@ export function ApprovalCenter() {
 
   return (
     <>
-      <PageHeader title="Approval Center" subtitle="Review generated videos, leave timestamped feedback, and approve or reject the exact version."
-        actions={<Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="max-w-xs"><option value="">All projects</option>{items.length === 0 && <option value="">…</option>}</Select>} />
-      <div className="mb-3 flex gap-2">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-xs">
+      <PageHeader eyebrow="Review" title="Approval center" subtitle="Review generated videos, leave timestamped feedback, and approve or reject the exact version."
+        actions={<Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="max-w-220"><option value="">All projects</option>{items.length === 0 && <option value="">…</option>}</Select>} />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-220">
           <option value="">Any status</option>
           <option value="ready">Ready for review</option>
           <option value="approved">Approved</option>
@@ -46,29 +50,30 @@ export function ApprovalCenter() {
         <Button variant="secondary" onClick={load}>Refresh</Button>
       </div>
       {err && <ErrorState message={err} onRetry={load} />}
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         {items.length === 0 && <EmptyState title="No review items" hint="Queue items appear when videos are rendered or approval state changes." />}
         {items.map((v) => (
           <Card key={v.id}>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <CardTitle>{v.content_title || v.title || "Untitled"}</CardTitle>
-                <div className="mt-1 text-xs text-ink-700/70">{v.project_name || "Project"} · v{v.version} · {v.status}</div>
+              <div className="min-w-0">
+                <CardTitle className="truncate">{v.content_title || v.title || "Untitled"}</CardTitle>
+                <div className="mt-1 text-xs text-text-muted">{v.project_name || "Project"} · v{v.version} · {v.status}</div>
               </div>
               <StatusBadge value={v.status} />
             </CardHeader>
             <CardBody>
-              <div className="mb-2 aspect-video overflow-hidden rounded-lg bg-black">
-                {v.playback_url ? <video src={v.playback_url} className="h-full w-full" controls preload="metadata" /> : <div className="grid h-full place-items-center text-xs text-white/60">Preview unavailable</div>}
+              <div className="mb-2 aspect-video overflow-hidden rounded-lg bg-surface-inverse">
+                {v.playback_url ? <video src={v.playback_url} className="h-full w-full" controls preload="metadata" /> : <div className="grid h-full place-items-center text-xs text-text-inverse">Preview unavailable</div>}
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {v.qc_status && <Badge tone={v.qc_status === "PASSED" ? "green" : v.qc_status === "FAILED" ? "red" : "amber"}>QC {v.qc_status}</Badge>}
                 {v.active_approval && <Badge tone="green">Approved v{v.active_approval.video_version ?? v.version}</Badge>}
-                <span className="text-ink-700/70">{v.duration_seconds ? `${v.duration_seconds}s` : ""}</span>
+                <span className="text-text-muted">{v.duration_seconds ? `${v.duration_seconds}s` : ""}</span>
+                <CostBadge estimated={v.estimated_usd} actual={v.actual_usd} status={v.cost_status} />
               </div>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" onClick={() => navigate(`/approvals/${v.id}`)}>Open review</Button>
-                <a href={v.stream_url || `#`} className="rounded-lg px-2 py-1 text-xs text-accent hover:underline">Stream</a>
+                <a href={v.stream_url || `#`} className="rounded-lg px-2 py-1 text-xs text-action hover:underline">Stream</a>
               </div>
             </CardBody>
           </Card>
@@ -82,29 +87,32 @@ export function VideoReview() {
   const { videoId = "" } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
-  const [versions, setVersions] = useState<any[]>([]);
+  const [detail, setDetail] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [decision, setDecision] = useState("approved");
-  const [notes, setNotes] = useState("");
-  const [confirmVersion, setConfirmVersion] = useState("");
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<"review" | "compare" | "comments">("review");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = () => {
     api.get(`/api/videos/${videoId}`).then((d) => setData(d)).catch((e) => setErr(errorMessage(e)));
-    api.get(`/api/videos/${videoId}/versions`).then((d) => setVersions(Array.isArray(d) ? d : d.items || d.versions || []))
-      .catch(() => setVersions([]));
+    api.get(`/api/videos/${videoId}/versions`).then((d) => d).catch(() => null);
+    if (data?.content?.id) api.get(`/api/content/${data.content.id}`).then((d) => setDetail(d)).catch(() => {});
   };
-  useEffect(() => { load(); }, [videoId]);
+  useEffect(() => { load(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId]);
+  useEffect(() => {
+    if (data?.content?.id) api.get(`/api/content/${data.content.id}`).then((d) => setDetail(d)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.content?.id]);
 
-  const submit = async () => {
+  const submit = async (decision: string, notes: string, confirmVersion?: string) => {
+    setBusy(true); setMsg(null);
     try {
-      await api.post(`/api/videos/${videoId}/decision`, {
-        decision, notes: notes || undefined,
-        confirm_version: decision === "request_full_regeneration" ? (confirmVersion || String(data.video.version)) : undefined,
-      });
-      setMsg("Decision recorded."); setNotes(""); load();
+      await api.post(`/api/videos/${videoId}/decision`, { decision, notes: notes || undefined, confirm_version: confirmVersion });
+      setMsg("Decision recorded."); load();
     } catch (e) { setMsg(errorMessage(e)); }
+    finally { setBusy(false); }
   };
 
   if (err) return <ErrorState message={err} onRetry={load} />;
@@ -112,34 +120,75 @@ export function VideoReview() {
 
   const video = data.video;
   const project = data.project;
-  const comments: any[] = video.comments || [];
+  const content = data.content;
   const current = video;
+  const versions: any[] = data.versions || [];
+  const contentDetail: any = detail?.current_version || null;
+  const script = contentDetail?.script_rows || contentDetail?.script || null;
+  const storyboard = contentDetail?.storyboard || null;
+  const assets: any[] = contentDetail?.assets || [];
+  const cost = data.costs;
+  const contentCost = data.content_costs;
+  const active = video.active_approval;
   const previous = versions.find((v: any) => v.version === current.version - 1) || null;
+
+  const tabs = [
+    { id: "review", label: "Review" },
+    { id: "compare", label: "Version comparison" },
+    { id: "comments", label: "Comments" },
+  ];
 
   return (
     <>
-      <div className="mb-2 text-xs"><Link to="/approvals" className="text-ink-700/70 hover:text-accent">← Approval Center</Link></div>
-      <PageHeader title={video.title || data.content?.title || "Video review"} subtitle={`${project?.name || "Project"} · v${video.version} · ${video.status}`}
-        actions={<StatusBadge value={video.status} />} />
-      {msg && <div className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark">{msg}</div>}
-      <div className="grid gap-4 lg:grid-cols-[1fr,360px]">
-        <div>
-          <div className="mb-2 overflow-hidden rounded-xl2 bg-black">
-            {video.playback_url && <VideoPlayer src={video.playback_url} title={video.title} />}
+      <div className="mb-2 text-xs">
+        <Link to="/approvals" className="text-text-muted hover:text-action">← Approval center</Link>
+        <span className="mx-1 text-text-subtle">/</span>
+        <Link to={`/content/${content.id}`} className="text-text-muted hover:text-action">{content.title}</Link>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <StatusBadge value={video.status} />
+            <Badge tone="slate">v{video.version}</Badge>
+            {video.qc_status && <Badge tone={video.qc_status === "PASSED" ? "green" : video.qc_status === "FAILED" ? "red" : "amber"}>QC {video.qc_status}</Badge>}
+            {active && <Badge tone="green">Approved v{active.video_version ?? video.version}</Badge>}
           </div>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <Badge tone="blue">v{video.version}</Badge>
-            <Badge tone="slate">{video.duration_seconds ? `${video.duration_seconds}s` : "—"}</Badge>
-            {video.width && video.height && <Badge tone="slate">{video.width}×{video.height}</Badge>}
-            <Badge tone="slate">{video.fps ? `${video.fps} fps` : "—"}</Badge>
-            {video.render_hash && <Badge tone="slate">hash {video.render_hash.slice(0, 12)}…</Badge>}
-            <a href={video.download_url || `#`} className="rounded-lg px-2 py-1 text-xs text-accent hover:underline">Download</a>
+          <h1 className="text-2xl font-semibold tracking-tight text-text">{video.title || content.title}</h1>
+          <p className="mt-0.5 text-sm text-text-muted">{project?.name} · {content.topic || content.angle || "—"} · {video.duration_seconds ? `${video.duration_seconds}s` : "—"}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CostBadge estimated={cost?.totals?.total_estimated_usd} actual={cost?.totals?.actual_usd} status={cost?.cost_status} />
+          <Button size="sm" variant="secondary" onClick={() => navigate(`/content/${content.id}`)}>Open content</Button>
+          <a href={video.download_url || `#`} download className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text hover:bg-surface-muted">Download</a>
+        </div>
+      </div>
+
+      {msg && <div className="mb-3 rounded-lg border border-border bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
+
+      <div className="grid gap-3 lg:grid-cols-[1fr,360px]">
+        <div>
+          <div className="mb-2 overflow-hidden rounded-xl bg-surface-inverse">
+            {video.playback_url && <VideoPlayer src={video.playback_url} title={`${video.title || content.title} v${video.version}`} />}
           </div>
 
-          <div className="mb-3 flex gap-1 border-b border-ink-700/60">
-            {(["review", "compare", "comments"] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === t ? "border-accent text-accent" : "border-transparent text-ink-700/70"}`}>
-                {t === "review" ? "Review" : t === "compare" ? "Version comparison" : "Comments"}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium uppercase tracking-wider text-text-muted">Version</span>
+            <select value={video.id} onChange={(e) => navigate(`/approvals/${e.target.value}`)}
+              className="max-w-260 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text">
+              {versions.map((v: any) => <option key={v.id} value={v.id}>v{v.version} · {v.status}{v.id === video.id ? " · current" : ""}</option>)}
+            </select>
+            <Badge tone="slate">{video.duration_seconds ? `${video.duration_seconds}s` : "—"}</Badge>
+            {video.width && video.height && <Badge tone="slate">{video.width}×{video.height}</Badge>}
+            {video.fps && <Badge tone="slate">{video.fps} fps</Badge>}
+            {video.render_hash && <Badge tone="slate">hash {String(video.render_hash).slice(0, 12)}…</Badge>}
+          </div>
+
+          <div className="mb-3 flex gap-1 overflow-x-auto border-b border-border">
+            {tabs.map((t) => (
+              <button key={t.id} onClick={() => setTab(t.id as any)}
+                className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-action text-action" : "border-transparent text-text-muted hover:text-text"}`}>
+                {t.label}
               </button>
             ))}
           </div>
@@ -147,75 +196,93 @@ export function VideoReview() {
           {tab === "review" && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Card>
-                <CardHeader><CardTitle>Video information</CardTitle></CardHeader>
+                <CardHeader><CardTitle>Video information & QC</CardTitle></CardHeader>
                 <CardBody>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                    <dt className="text-ink-700/70">Production status</dt><dd><StatusBadge value={video.status} /></dd>
-                    <dt className="text-ink-700/70">QC status</dt><dd><StatusBadge value={video.qc?.status || "NOT_RUN"} /></dd>
-                    <dt className="text-ink-700/70">Template</dt><dd>{video.template_name ? `${video.template_name} v${video.template_version ?? "?"}` : "—"}</dd>
-                    <dt className="text-ink-700/70">Render job</dt><dd className="truncate">{video.render_job_id ? video.render_job_id.slice(0, 8) : "—"}</dd>
-                    <dt className="text-ink-700/70">Created</dt><dd>{video.created_at ? new Date(video.created_at).toLocaleString() : "—"}</dd>
-                    <dt className="text-ink-700/70">Publishing target</dt><dd>{data.content?.target_platform || "—"}</dd>
+                    <dt className="text-text-muted">Production status</dt><dd><StatusBadge value={video.status} /></dd>
+                    <dt className="text-text-muted">QC status</dt><dd><StatusBadge value={video.qc?.status || "NOT_RUN"} /></dd>
+                    <dt className="text-text-muted">Template</dt><dd>{video.template_name ? `${video.template_name} v${video.template_version ?? "?"}` : "—"}</dd>
+                    <dt className="text-text-muted">Render job</dt><dd className="truncate">{video.render_job_id ? String(video.render_job_id).slice(0, 8) : "—"}</dd>
+                    <dt className="text-text-muted">Created</dt><dd>{video.created_at ? new Date(video.created_at).toLocaleString() : "—"}</dd>
+                    <dt className="text-text-muted">Publishing target</dt><dd>{content.target_platform || "—"}</dd>
                   </dl>
                   {video.qc?.failures?.length > 0 && (
-                    <div className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-800">{video.qc.failures.join("; ")}</div>
+                    <div className="mt-2 rounded-lg bg-danger-soft p-2 text-xs text-danger">{video.qc.failures.join("; ")}</div>
                   )}
-                  <div className="mt-2 text-xs text-ink-700/80">
-                    Active approval: {video.active_approval ? `v${video.active_approval.video_version ?? video.active_approval.video_version_id?.slice(0, 8) ?? video.version} by ${video.active_approval.approver_name || "reviewer"} (${new Date(video.active_approval.created_at).toLocaleString()})` : "none"}
+                  <div className="mt-2 text-xs text-text-muted">
+                    Active approval: {active ? `v${active.video_version ?? video.version} by ${active.decided_by ? "reviewer" : "none"}` : "none"}
+                  </div>
+                  <div className="mt-3 border-t border-border pt-2">
+                    <div className="mb-1 text-xs font-medium uppercase tracking-wider text-text-muted">Assets</div>
+                    {assets.length === 0 ? <div className="text-xs text-text-muted">No asset metadata on this content version.</div> : (
+                      <ul className="space-y-1">
+                        {assets.slice(0, 6).map((a: any) => (
+                          <li key={a.id || a.file_name} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-text">{a.file_name || a.name || "Asset"}</span>
+                            <span className="text-text-muted">{a.license || "—"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </CardBody>
               </Card>
+
               <Card>
                 <CardHeader><CardTitle>Decision</CardTitle></CardHeader>
                 <CardBody>
-                  <div className="space-y-2">
-                    <Select value={decision} onChange={(e) => setDecision(e.target.value)}>
-                      {DECISIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-                    </Select>
-                    <Field label="Review notes"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What was reviewed and why (internal note)." /></Field>
-                    {decision === "request_full_regeneration" && (
-                      <Field label="Confirm version to regenerate"><input value={confirmVersion} onChange={(e) => setConfirmVersion(e.target.value)} className="w-full rounded-lg border border-ink-700/70 px-2 py-1.5 text-sm" /></Field>
-                    )}
-                    <Button onClick={submit}>Record decision</Button>
-                    <p className="text-[11px] text-ink-700/70">Approvals are bound to this exact video version. Any regeneration or script change invalidates the approval and blocks publishing.</p>
-                  </div>
+                  <ApprovalPanel video={video} onSubmit={submit} busy={busy} />
                 </CardBody>
               </Card>
             </div>
           )}
 
           {tab === "compare" && (
-            <VersionCompare current={current} previous={previous} script={data.content?.script ? JSON.stringify(data.content.script) : undefined} />
+            <VersionCompare current={current} previous={previous} script={script ? JSON.stringify(script) : undefined} />
           )}
 
           {tab === "comments" && (
-            <TimestampComments videoId={videoId} versionId={current.id} comments={comments} onAdded={load} />
+            <TimestampComments videoId={video.id} versionId={video.id} comments={data.comments || []} onAdded={load} />
           )}
         </div>
 
         <div className="space-y-3">
           <Card>
+            <CardHeader><CardTitle>Cost summary</CardTitle></CardHeader>
+            <CardBody><CostSummary costs={cost} /></CardBody>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Content cost</CardTitle></CardHeader>
+            <CardBody>
+              <CostSummary costs={contentCost} compact />
+              <div className="mt-2 text-xs text-text-muted">Accumulated across {contentCost?.video_versions?.length || 0} version{contentCost?.video_versions?.length === 1 ? "" : "s"}.</div>
+            </CardBody>
+          </Card>
+          <Card>
             <CardHeader><CardTitle>Version history</CardTitle></CardHeader>
             <CardBody>
               <ul className="space-y-1">
                 {versions.map((v: any) => (
-                  <li key={v.id} className={`rounded-lg border px-2 py-1 text-xs ${v.id === current.id ? "border-accent bg-accent/5" : "border-ink-700/60"}`}>
-                    <div className="flex items-center justify-between"><span>v{v.version}</span><StatusBadge value={v.status} /></div>
-                    <div className="text-[11px] text-ink-700/70">{v.created_at ? new Date(v.created_at).toLocaleString() : ""}</div>
+                  <li key={v.id} className={`rounded-lg border px-2 py-1.5 text-xs ${v.id === video.id ? "border-action bg-action-soft" : "border-border"}`}>
+                    <div className="flex items-center justify-between">
+                      <button className="font-medium text-text hover:text-action" onClick={() => navigate(`/approvals/${v.id}`)}>v{v.version}</button>
+                      <StatusBadge value={v.status} />
+                    </div>
+                    <div className="text-xs text-text-muted">{v.created_at ? new Date(v.created_at).toLocaleString() : ""}{v.is_current ? " · current" : ""}</div>
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[11px] text-ink-700/70">Each version is a separate render. An approval never transfers to a newer version.</p>
+              <p className="mt-2 text-xs text-text-muted">Each version is a separate render. Approvals never transfer to a newer version.</p>
             </CardBody>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Content</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Storyboard / script</CardTitle></CardHeader>
             <CardBody>
-              <div className="text-xs">{data.content?.title || video.title}</div>
-              <div className="mt-1 text-[11px] text-ink-700/70">v{data.content?.current_version ?? video.version} · {data.content?.status || "—"}</div>
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => navigate(`/content/${data.content?.id || video.content_id}`)}>Open content</Button>
-              </div>
+              {storyboard?.scenes?.length ? (
+                <Timeline items={storyboard.scenes.map((s: any, i: number) => ({ label: s.title || `Scene ${i + 1}`, status: s.duration_seconds ? `${s.duration_seconds}s` : undefined, detail: s.visual_direction || s.narration || undefined }))} />
+              ) : script?.scenes?.length ? (
+                <Timeline items={script.scenes.map((s: any, i: number) => ({ label: s.title || `Scene ${i + 1}`, status: s.duration_seconds ? `${s.duration_seconds}s` : undefined, detail: s.narration || s.description || undefined }))} />
+              ) : <EmptyState title="No script/storyboard" hint="The current content version has no scene data." />}
             </CardBody>
           </Card>
         </div>
@@ -225,65 +292,169 @@ export function VideoReview() {
 }
 
 export function ProductionQueue() {
+  const navigate = useNavigate();
   const [projects, setProjects] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<any[]>([]);
   const [execs, setExecs] = useState<any[]>([]);
+  const [costs, setCosts] = useState<Record<string, any>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [tab, setTab] = useState<"jobs" | "executions">("jobs");
 
-  const load = () => {
+  const load = async () => {
     setErr(null);
-    api.get("/api/projects").then((d) => {
-      setProjects(d.items || []);
-      Promise.all((d.items || []).map((p: any) =>
-        api.get(`/api/projects/${p.id}/workflow`).then((w) => (w.recent_executions || []).map((e: any) => ({ ...e, project: p.name, project_id: p.id }))).catch(() => [])
-      )).then((list) => setExecs(list.flat().filter((e: any) => e && e.id).map((e: any) => ({
-        ...e,
-        id: String(e.id),
-        status: String(e.status || ""),
-        project: String(e.project || ""),
-        current_stage: e.current_stage || "—",
-        started_at: e.started_at || null,
-        error: e.error || null,
-      })))).catch(() => {});
-    }).catch((e) => setErr(errorMessage(e)));
+    try {
+      const [p, j] = await Promise.all([api.get("/api/projects"), api.get("/api/render-jobs?limit=200")]);
+      const projectList = p.items || [];
+      setProjects(projectList);
+      const jobList = Array.isArray(j) ? j : j.items || [];
+      setJobs(jobList);
+      const ids = [...new Set(jobList.map((x: any) => x.content_id))].slice(0, 100);
+      const costList = await Promise.all(ids.map((id) => api.get(`/api/costs/content/${id}`).catch(() => null)));
+      setCosts(Object.fromEntries(ids.map((id, i) => [id, costList[i]])));
+      const ex = await Promise.all(projectList.slice(0, 20).map((pr: any) =>
+        api.get(`/api/projects/${pr.id}/workflow`).then((w) => (w.recent_executions || []).map((e: any) => ({ ...e, project: pr.name, project_id: pr.id }))).catch(() => [])
+      ));
+      setExecs(ex.flat().filter((e: any) => e && e.id));
+    } catch (e) { setErr(errorMessage(e)); }
   };
   useEffect(() => { load(); }, []);
 
+  const projectName = (id: string) => projects.find((p) => p.id === id)?.name || "—";
+  const contentTitle = (id: string) => (costs[id]?.title || "Untitled content");
+
+  const visibleJobs = jobs.filter((j) => {
+    if (status && j.status !== status) return false;
+    if (projectFilter && j.content_id && !projects.find((p) => p.id === j.content_id)?.id) { /* no-op */ }
+    if (projectFilter) {
+      const c = costs[j.content_id];
+      if (String(c?.project_id || "") !== projectFilter) return false;
+    }
+    if (q) {
+      const hay = `${contentTitle(j.content_id)} ${projectName(j.content_id)} ${j.status} ${j.qc_status || ""}`.toLowerCase();
+      if (!hay.includes(q.toLowerCase())) return false;
+    }
+    return true;
+  });
+
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(visibleJobs.length / pageSize));
+  const pageRows = visibleJobs.slice((page - 1) * pageSize, page * pageSize);
+  const selectedRows = pageRows.filter((j) => selected.includes(String(j.id)));
+
+  const toggle = (id: string) => setSelected((s) => s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
+  const toggleAll = () => {
+    const ids = pageRows.map((j) => String(j.id));
+    setSelected((s) => ids.every((id) => s.includes(id)) ? s.filter((id) => !ids.includes(id)) : Array.from(new Set([...s, ...ids])));
+  };
+
+  const failed = jobs.filter((j) => j.status === "failed").length;
+  const running = jobs.filter((j) => ["queued", "running", "processing"].includes(j.status)).length;
+
   return (
     <>
-      <PageHeader title="Production Queue" subtitle="Workflow executions across projects, including failures and retries." />
+      <PageHeader eyebrow="Production" title="Production queue" subtitle="Render jobs and workflow executions across projects. Failed jobs are surfaced without warning-colour overload."
+        actions={<Button variant="secondary" onClick={load}>Refresh</Button>} />
+
       {err && <ErrorState message={err} onRetry={load} />}
-      <div className="mb-3 grid gap-3 sm:grid-cols-4">
-        <StatCard label="Projects" value={projects.length} />
-        <StatCard label="Executions" value={execs.length} />
-        <StatCard label="Running" value={execs.filter((e) => e.status === "running").length} tone="warn" />
-        <StatCard label="Failed" value={execs.filter((e) => e.status === "failed").length} tone="bad" />
+
+      <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard label="Render jobs" value={jobs.length} hint={`${failed} failed · ${running} active`} />
+        <MetricCard label="Workflow executions" value={execs.length} hint="Recent project workflows" />
+        <MetricCard label="Actual cost (visible)" value={`$${Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.actual_usd || 0), 0).toFixed(2)}`} hint="Sum of loaded content ledgers" tone="good" />
+        <MetricCard label="Estimated cost (visible)" value={`$${Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.total_estimated_usd || 0), 0).toFixed(2)}`} hint="Estimates, not charges" />
       </div>
-      <Card>
-        <CardHeader><CardTitle>Workflow executions</CardTitle></CardHeader>
-        <CardBody>
-          {execs.length === 0 && <EmptyState title="No executions recorded" hint="Run a project workflow or submit content for production." />}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-700/70">
-                <th className="py-2 pr-3">Execution</th><th className="py-2 pr-3">Project</th><th className="py-2 pr-3">Status</th>
-                <th className="py-2 pr-3">Current stage</th><th className="py-2 pr-3">Started</th><th className="py-2">Error</th>
-              </tr></thead>
-              <tbody>
-                {execs.map((e) => (
-                  <tr key={e.id} className="border-t border-ink-700/60">
-                    <td className="py-2 pr-3 font-mono text-xs">{e.id.slice(0, 8)}</td>
-                    <td className="py-2 pr-3">{e.project}</td>
-                    <td className="py-2 pr-3"><StatusBadge value={e.status} /></td>
-                    <td className="py-2 pr-3">{e.current_stage || "—"}</td>
-                    <td className="py-2 pr-3 text-xs">{e.started_at ? new Date(e.started_at).toLocaleString() : "—"}</td>
-                    <td className="py-2 pr-3 text-xs text-red-700">{e.error || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardBody>
-      </Card>
+
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="flex gap-1">
+          <Button size="sm" variant={tab === "jobs" ? "primary" : "secondary"} onClick={() => setTab("jobs")}>Render jobs</Button>
+          <Button size="sm" variant={tab === "executions" ? "primary" : "secondary"} onClick={() => setTab("executions")}>Workflow executions</Button>
+        </div>
+        {tab === "jobs" && <FilterBar search={q} onSearch={setQ} resultCount={visibleJobs.length} onReset={() => { setQ(""); setStatus(""); setProjectFilter(""); }}>
+          <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="max-w-180">
+            <option value="">Any status</option>
+            {["queued", "running", "processing", "succeeded", "failed", "cancelled"].map((s) => <option key={s} value={s}>{s}</option>)}
+          </Select>
+          <Select value={projectFilter} onChange={(e) => { setProjectFilter(e.target.value); setPage(1); }} className="max-w-220">
+            <option value="">All projects</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </FilterBar>}
+      </div>
+
+      {tab === "jobs" ? (
+        <Card>
+          <CardHeader className="flex items-center justify-between">
+            <CardTitle>Render jobs</CardTitle>
+            <span className="text-xs text-text-muted">{visibleJobs.length} job{visibleJobs.length === 1 ? "" : "s"} · page {page}/{pageCount}</span>
+          </CardHeader>
+          <CardBody className="p-0">
+            {pageRows.length === 0 ? <div className="p-4"><EmptyState title="No render jobs match" hint="Submit content for production or run a project workflow." /></div> : (
+              <>
+                <div className="flex items-center justify-between border-b border-border bg-surface-muted/50 px-3 py-1.5 text-xs text-text-muted">
+                  <label><input type="checkbox" checked={pageRows.length > 0 && selectedRows.length === pageRows.length} onChange={toggleAll} className="mr-1" /> Select page</label>
+                  <span>{selected.length} selected</span>
+                </div>
+                <DataTable
+                  density="compact"
+                  rows={pageRows}
+                  rowKey={(j) => String(j.id)}
+                  onRowClick={() => {}}
+                  empty={<EmptyState title="No render jobs" />}
+                  columns={[
+                    { key: "pick", label: "", render: (j: any) => <input type="checkbox" checked={selected.includes(String(j.id))} onChange={() => toggle(String(j.id))} onClick={(e) => e.stopPropagation()} /> },
+                    { key: "content", label: "Content", render: (j: any) => (<div><div className="font-medium text-text">{contentTitle(j.content_id)}</div><div className="text-xs text-text-muted">{projectName(j.content_id)} · {j.scope}</div></div>) },
+                    { key: "status", label: "Status", render: (j: any) => (<div className="flex items-center gap-1"><StatusBadge value={j.status} />{j.qc_status && <Badge tone={j.qc_status === "PASSED" ? "green" : j.qc_status === "FAILED" ? "red" : "amber"}>QC {j.qc_status}</Badge>}</div>) },
+                    { key: "attempt", label: "Attempt", render: (j: any) => <span className="tabular-nums text-text">{j.attempt}/{j.max_attempts}</span> },
+                    { key: "cost", label: "Estimated", render: (j: any) => <span className="tabular-nums text-text">${Number(costs[j.content_id]?.totals?.total_estimated_usd || 0).toFixed(2)}</span> },
+                    { key: "actual", label: "Actual", render: (j: any) => <span className={`tabular-nums font-medium ${Number(costs[j.content_id]?.totals?.actual_usd || 0) > 0 ? "text-success" : "text-text-muted"}`}>${Number(costs[j.content_id]?.totals?.actual_usd || 0).toFixed(2)}</span> },
+                    { key: "queued", label: "Queued", render: (j: any) => <span className="text-text-muted">{j.queued_at ? new Date(j.queued_at).toLocaleString() : "—"}</span> },
+                    { key: "error", label: "Error", render: (j: any) => j.error ? <span className="max-w-220 truncate text-danger" title={j.error}>{j.error}</span> : <span className="text-text-subtle">—</span> },
+                    { key: "open", label: "", align: "right", render: (j: any) => <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); navigate(`/content/${j.content_id}`); }}>Open</Button> },
+                  ]}
+                />
+              </>
+            )}
+          </CardBody>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader><CardTitle>Workflow executions</CardTitle></CardHeader>
+          <CardBody className="p-0">
+            {execs.length === 0 ? <div className="p-4"><EmptyState title="No executions recorded" hint="Run a project workflow or submit content for production." /></div> : (
+              <DataTable
+                density="compact"
+                rows={execs}
+                rowKey={(e: any) => String(e.id)}
+                columns={[
+                  { key: "id", label: "Execution", render: (e: any) => <span className="font-mono text-xs">{String(e.id).slice(0, 8)}</span> },
+                  { key: "project", label: "Project", render: (e: any) => e.project },
+                  { key: "status", label: "Status", render: (e: any) => <StatusBadge value={e.status} /> },
+                  { key: "stage", label: "Current stage", render: (e: any) => e.current_stage || "—" },
+                  { key: "started", label: "Started", render: (e: any) => e.started_at ? new Date(e.started_at).toLocaleString() : "—" },
+                  { key: "error", label: "Error", render: (e: any) => e.error ? <span className="max-w-320 truncate text-danger" title={e.error}>{e.error}</span> : <span className="text-text-subtle">—</span> },
+                ]}
+              />
+            )}
+          </CardBody>
+        </Card>
+      )}
+
+      <div className="mt-2 flex items-center justify-between text-xs text-text-muted">
+        <span>Showing {pageRows.length} of {visibleJobs.length} render jobs</span>
+        <div className="flex gap-1">
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
+          <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
+        </div>
+      </div>
+
+      <ConfirmationDialog open={selected.length > 0} title={`${selected.length} render job${selected.length === 1 ? "" : "s"} selected`}
+        body="Selection is local to this view. Opening content from a job keeps the full cost history and approvals intact."
+        confirmLabel="Clear selection" onConfirm={() => setSelected([])} onCancel={() => setSelected([])} />
     </>
   );
 }
