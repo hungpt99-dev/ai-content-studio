@@ -1,0 +1,86 @@
+{
+  "name": "00 Error \u2014 Top 5 runs",
+  "nodes": [
+    {
+      "name": "Error trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "4936414084016676977"
+    },
+    {
+      "name": "Record failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nreturn [{ json: {\n  event: 'run.failed',\n  run_id: $json.run_id || $json.execution?.workflowData?.[0]?.run_id || '',\n  attempt: 1,\n  step_key: 'error',\n  status: 'failed',\n  error: $json.error?.message || 'Workflow error',\n  callback_url: $json.callback_url || '',\n}}];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "6649543536775802550"
+    },
+    {
+      "name": "Callback",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "workflowId": "__CALLBACK_HELPER__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "787249947453215383"
+    }
+  ],
+  "connections": {
+    "Error trigger": {
+      "main": [
+        [
+          {
+            "node": "Record failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record failure": {
+      "main": [
+        [
+          {
+            "node": "Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

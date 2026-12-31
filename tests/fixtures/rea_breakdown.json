@@ -1,0 +1,143 @@
+{
+  "schema": "rea-video-breakdown/v1",
+  "tool": {"name": "rea-video", "version": "0.1.0"},
+  "lang": "en",
+  "source": {
+    "path": "/fixtures/clip.mp4",
+    "filename": "clip.mp4",
+    "width": 320,
+    "height": 240,
+    "fps": 30.0,
+    "duration": 4.0,
+    "has_audio": true,
+    "vcodec": "h264",
+    "acodec": "aac"
+  },
+  "summary": {
+    "verdict": "live action with one code-rendered title card",
+    "confidence": 0.9,
+    "production_mix": [
+      {"label": "live_action", "label_zh": "live action", "seconds": 2.0, "ratio": 0.5},
+      {"label": "code_render", "label_zh": "code / template render", "seconds": 2.0, "ratio": 0.5}
+    ]
+  },
+  "audio": {
+    "has_audio": true,
+    "voice": {"present": true, "ratio": 0.4, "segments": [[0.4, 1.6]]},
+    "music": {"present": true, "ratio": 0.6, "segments": [[0.0, 4.0]]},
+    "sfx": {"count": 2, "events": [{"t0": 2.1, "t1": 2.4}]},
+    "tempo_bpm": 120,
+    "beat_synced_edit": true,
+    "speech_likely": true,
+    "music_likely": true,
+    "energy_curve": [0.1, 0.2, 0.3]
+  },
+  "stems": {"ok": true, "vocals": "stems/vocals.wav", "music": "stems/music.wav"},
+  "speech": {"ok": true, "lines": [{"start": 0.5, "end": 1.5, "text": "hello there"}]},
+  "analysis": {
+    "vlm": {"used": true, "requested": true, "status": "ok"},
+    "ocr": true,
+    "seconds": 12.3
+  },
+  "packaging": {
+    "ocr": {"frames": 100, "step_s": 0.5, "dense_step_s": 0.1},
+    "text_cues": [
+      {
+        "shot": 1,
+        "t0": 0.2,
+        "t1": 1.8,
+        "text": "HELLO",
+        "lines": ["HELLO"],
+        "kind": "title",
+        "conf": 0.92,
+        "bbox": [0.1, 0.2, 0.8, 0.1],
+        "line_h": 0.05,
+        "angle": 0.0,
+        "style": {"fill_name": "white"},
+        "samples": 12
+      },
+      {
+        "shot": 2,
+        "t0": 2.2,
+        "t1": 3.4,
+        "text": "WELCOME",
+        "lines": ["WELCOME"],
+        "kind": "subtitle",
+        "conf": 0.81,
+        "bbox": [0.2, 0.7, 0.6, 0.08],
+        "line_h": 0.04,
+        "angle": 0.0,
+        "style": {},
+        "samples": 8
+      }
+    ],
+    "stickers": []
+  },
+  "shots": [
+    {
+      "id": "shot_001",
+      "index": 1,
+      "start": 0.0,
+      "end": 2.0,
+      "duration": 2.0,
+      "base": {
+        "label": "code_render",
+        "label_zh": "code / template render",
+        "confidence": 0.95,
+        "decided_by": "deterministic",
+        "probs": {"code_render": 0.95}
+      },
+      "features": {
+        "camera": "static",
+        "motion_regime": "near_static",
+        "dup_ratio": 0.8,
+        "motion_pairs": 3,
+        "luma": 40.0,
+        "saturation": 0.5,
+        "contrast": 20.0,
+        "sharp_period": 2
+      },
+      "beats": [1.0],
+      "keyframes": [
+        {"t": 0.0, "role": "first"},
+        {"t": 1.9, "role": "last"}
+      ],
+      "material": {"origin": "rendered", "items": [], "references": []},
+      "text": {"tracks": [], "text_coverage": 0.1},
+      "vlm": {"used": true}
+    },
+    {
+      "id": "shot_002",
+      "index": 2,
+      "start": 2.0,
+      "end": 4.0,
+      "duration": 2.0,
+      "base": {
+        "label": "live_action",
+        "label_zh": "live action",
+        "confidence": 0.55,
+        "decided_by": "deterministic",
+        "probs": {"live_action": 0.55}
+      },
+      "features": {
+        "camera": "handheld",
+        "motion_regime": "pan",
+        "dup_ratio": 0.1,
+        "motion_pairs": 40,
+        "luma": 90.0,
+        "saturation": 0.4,
+        "contrast": 30.0,
+        "sharp_period": 3
+      },
+      "beats": [3.0],
+      "keyframes": [],
+      "material": {
+        "origin": "camera",
+        "items": [{"id": "broll_01", "kind": "broll", "reference": "refs/broll.mp4"}],
+        "references": ["refs/broll.mp4"]
+      },
+      "text": {"tracks": [], "text_coverage": 0.0},
+      "vlm": {"used": false}
+    }
+  ]
+}

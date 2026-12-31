@@ -1,0 +1,109 @@
+{
+  "name": "callback-signer",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "8313439660689712425"
+    },
+    {
+      "name": "Sign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst crypto = require('crypto');\nconst secret = $env.N8N_CALLBACK_SECRET || '';\nconst token = $env.N8N_WEBHOOK_SECRET || '';\nconst body = JSON.stringify($json.payload || {});\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\nreturn [{ json: {\n  body,\n  headers: {\n    'X-Studio-Token': token,\n    'X-N8N-Timestamp': ts,\n    'X-N8N-Signature': signature,\n    'Content-Type': 'application/json',\n  },\n}}];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "8815322983770590526"
+    },
+    {
+      "name": "POST callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $json.callback_url }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "responseFormat": "json"
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "raw",
+        "raw": "={{ $json.body }}",
+        "headers": {
+          "headers": [
+            {
+              "name": "X-Studio-Token",
+              "value": "={{ $json.headers['X-Studio-Token'] }}"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.headers['X-N8N-Timestamp'] }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.headers['X-N8N-Signature'] }}"
+            }
+          ]
+        }
+      },
+      "id": "794434753609096095"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign": {
+      "main": [
+        [
+          {
+            "node": "POST callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

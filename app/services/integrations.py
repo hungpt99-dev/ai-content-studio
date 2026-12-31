@@ -122,7 +122,7 @@ def _sha256_file(path: str, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
-def n8n_trigger_render(content_id: str) -> dict[str, Any]:
+def n8n_trigger_render(content_id: str, scope: str = "full", operations: dict | None = None) -> dict[str, Any]:
     """Invoke the registered n8n pipeline orchestrator for the render stage."""
     payload = json.dumps({"content_id": content_id, "scope": scope, "operations": operations or {}}).encode("utf-8")
     req = urllib.request.Request(

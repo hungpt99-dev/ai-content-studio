@@ -1,0 +1,71 @@
+{
+  "ids": {
+    "step-analyze": "wf-1",
+    "step-research": "wf-2",
+    "step-script": "wf-3",
+    "step-assets": "wf-4",
+    "step-storyboard": "wf-5",
+    "step-tts": "wf-6",
+    "step-render": "wf-7",
+    "step-qc": "wf-8",
+    "step-approval": "wf-9",
+    "step-publish": "wf-10",
+    "callback-signer": "wf-11",
+    "Top 5 Review \u2014 n8n orchestrator": "wf-12",
+    "00 Error \u2014 Top 5 runs": "wf-13"
+  },
+  "workflows": [
+    {
+      "name": "step-analyze",
+      "id": "wf-1"
+    },
+    {
+      "name": "step-research",
+      "id": "wf-2"
+    },
+    {
+      "name": "step-script",
+      "id": "wf-3"
+    },
+    {
+      "name": "step-assets",
+      "id": "wf-4"
+    },
+    {
+      "name": "step-storyboard",
+      "id": "wf-5"
+    },
+    {
+      "name": "step-tts",
+      "id": "wf-6"
+    },
+    {
+      "name": "step-render",
+      "id": "wf-7"
+    },
+    {
+      "name": "step-qc",
+      "id": "wf-8"
+    },
+    {
+      "name": "step-approval",
+      "id": "wf-9"
+    },
+    {
+      "name": "step-publish",
+      "id": "wf-10"
+    },
+    {
+      "name": "callback-signer",
+      "id": "wf-11"
+    },
+    {
+      "name": "Top 5 Review \u2014 n8n orchestrator",
+      "id": "wf-12"
+    },
+    {
+      "name": "00 Error \u2014 Top 5 runs",
+      "id": "wf-13"
+    }
+  ]
+}

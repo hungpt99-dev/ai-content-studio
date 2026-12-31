@@ -23,6 +23,10 @@ RENDERS_DIR = Path(os.environ.get("RENDERS_DIR", "/opt/top5-render/renders"))
 
 N8N_BASE_URL = os.environ.get("N8N_BASE_URL", "http://n8n:5678")
 N8N_RENDER_WEBHOOK = os.environ.get("N8N_RENDER_WEBHOOK", "/webhook/pipeline-run")
+N8N_RUN_WEBHOOK = os.environ.get("N8N_RUN_WEBHOOK", "/webhook/pipeline-run")
+N8N_WEBHOOK_SECRET = os.environ.get("N8N_WEBHOOK_SECRET", "")
+N8N_CALLBACK_SECRET = os.environ.get("N8N_CALLBACK_SECRET", "")
+N8N_API_KEY = os.environ.get("N8N_API_KEY", "")
 
 PUBLIC_API_PREFIX = "/api"
 FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", str(BASE_DIR / "frontend" / "dist")))

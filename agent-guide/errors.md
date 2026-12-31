@@ -155,6 +155,45 @@ These do not fail the request but will mislead you if you assume otherwise:
 - `POST /api/social/accounts` with `capabilities` as a list returns 422; it must be an object.
 - An unconfigured cost stage has `amount_usd: null` and is not in `unknown_stages`.
 
+## New errors and behavior from the production-run/style-template work
+
+Production runs:
+
+- `self_approval_not_allowed` (403): the content author/requested-by cannot approve their
+  own run/video. Use another reviewer.
+- `version_conflict` (409): `confirm_version` does not match the current video version.
+- `run_not_found` (404), `content_not_in_project` (400), `template_not_found` (404).
+- `not_retryable` (400): only failed/blocked runs can be retried. `not_cancellable` (400):
+  only queued/running/awaiting runs can be cancelled. `run_not_awaiting_approval` (409):
+  the run is not waiting for a decision. `video_not_found` (409): no rendered video for
+  approval. `invalid_decision` (400): decision must be approved/rejected/changes_requested.
+- `invalid_signature` (401) on `/api/n8n/callbacks/{token}`; `callback_run_not_found` (404);
+  `invalid_json` (400); `callback_error` (400) if the callback could not be applied.
+  A duplicate `delivery_id` is not an error: it returns `{"duplicate": true}`.
+- Retry/cancel create/cancel attempts without rewriting the old attempt's steps. The app
+  marks the ledger authoritative and best-effort calls n8n; if the n8n cancel/resume webhook
+  is unavailable, the ledger still changes and the response includes `n8n_resume` status.
+
+Style templates:
+
+- `source_required` (422): provide exactly one of `file` or `url`.
+- `invalid_ocr_lang` (422): allowed en/zh/ja/ko.
+- `invalid_timeout` (422): 30–3600 seconds; `invalid_workers` (422): 1–16.
+- `file_too_large` (413): above `STYLE_ANALYSIS_MAX_BYTES` (default 1 GiB).
+- `rea_video_missing` / `ffprobe_missing` / `unavailable` (503): clear unavailable state,
+  not a silent empty template.
+- `analysis_not_ready` (409): requested `/spec` before the analysis reached `succeeded`.
+- `template_required` (422/400 depending on route): a style template id is required for
+  analysis/spec paths that need one.
+
+Fixes in this pass: `/api/review/queue` now returns only the latest video per content;
+decisions invalidate prior approvals for the same video version (including
+`changes_requested`); self-approval is blocked; `confirm_version` is compared as a string;
+`retry-failed` creates stage rows for the new execution; production-run callbacks de-duplicate
+by `delivery_id` and a render callback now creates a content/video version and invalidates
+approvals. `/api/costs/alerts` and `/api/projects/{id}/members` were still returning 500 at
+the time of this note; use the documented alternatives until fixed.
+
 ## When to stop and ask a human
 
 Stop immediately and ask when any of these is true:

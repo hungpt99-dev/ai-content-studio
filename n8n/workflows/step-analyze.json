@@ -1,0 +1,116 @@
+{
+  "name": "step-analyze",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "8313439660689712425"
+    },
+    {
+      "name": "Fetch spec",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6794657166872838484"
+    },
+    {
+      "name": "Fetch shots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/shots` }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "1518940614515382949"
+    },
+    {
+      "name": "Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst t = $json.template_id || $json.templateId || null;\nif (!t) return [{ json: { ok: false, error_code: 'template_required', message: 'A style template id is required for analysis.' } }];\nconst spec = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/spec` });\nconst shots = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/shots` });\nreturn [{ json: { ok: true, template_id: t, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "1172066303302596589"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Fetch spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch spec": {
+      "main": [
+        [
+          {
+            "node": "Fetch shots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch shots": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

@@ -16,7 +16,8 @@ from sqlalchemy import Boolean, Date, DateTime, Float, Integer, JSON, Numeric, S
 from .config import FRONTEND_DIST
 from .db import SessionLocal, engine
 from .models import Base
-from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs, v1, providers, webhooks, test_studio, costs
+from . import models_runs  # noqa: F401  (register additive run/callback tables)
+from .routers import auth, content, media, projects, prompts, review, social, system, workflows, render_jobs, v1, providers, webhooks, test_studio, costs, style_templates, production_runs
 from .services.mcp import router as mcp_router
 from .services.integrations import n8n_recent_executions
 
@@ -109,6 +110,8 @@ app.include_router(webhooks.router)
 app.include_router(mcp_router)
 app.include_router(test_studio.router)
 app.include_router(costs.router)
+app.include_router(style_templates.router)
+app.include_router(production_runs.router)
 
 
 @app.get("/api/health")

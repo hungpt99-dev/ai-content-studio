@@ -989,12 +989,186 @@ class ProjectConfigVersion(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class StyleTemplate(Base):
+    """A reusable visual/style template derived from a rea-video analysis.
+
+    Additive to the content-oriented ``Template`` model. This is a style spec
+    (shots, captions, audio, prompts, constraints, unknowns), not a content
+    template with an input_schema/preview render.
+    """
+
+    __tablename__ = "style_templates"
+    __table_args__ = (
+        Index("ix_style_templates_org", "org_id"),
+        Index("ix_style_templates_project", "project_id"),
+        Index("ix_style_templates_status", "status"),
+        Index("ix_style_templates_created", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))  # NULL = org-level
+    name = Column(String(160), nullable=False)
+    description = Column(Text)
+    kind = Column(String(48), nullable=False, default="video")
+    status = Column(String(32), nullable=False, default="draft")  # draft|active|retired
+    current_version = Column(String(32), nullable=False, default="1.0.0")
+    source_sha256 = Column(String(64))
+    source_filename = Column(String(255))
+    source_url = Column(Text)
+    source_duration_seconds = Column(Float)
+    source_width = Column(Integer)
+    source_height = Column(Integer)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class StyleTemplateVersion(Base):
+    """Immutable normalized style spec for one template version."""
+
+    __tablename__ = "style_template_versions"
+    __table_args__ = (
+        UniqueConstraint("template_id", "version", name="uq_style_template_versions"),
+        Index("ix_style_template_versions_template", "template_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    template_id = Column(UUID(as_uuid=True), ForeignKey("style_templates.id", ondelete="CASCADE"), nullable=False)
+    version = Column(String(32), nullable=False)
+    spec = Column(JSON, nullable=False, default=dict)
+    status = Column(String(32), nullable=False, default="active")  # active|draft|retired
+    analysis_id = Column(UUID(as_uuid=True), ForeignKey("style_analyses.id", ondelete="SET NULL"))
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class StyleAnalysis(Base):
+    """One rea-video analysis run (analysis-only; never plan/remake)."""
+
+    __tablename__ = "style_analyses"
+    __table_args__ = (
+        Index("ix_style_analyses_org", "org_id"),
+        Index("ix_style_analyses_status", "status"),
+        Index("ix_style_analyses_created", "created_at"),
+        Index("ix_style_analyses_template", "template_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    template_id = Column(UUID(as_uuid=True), ForeignKey("style_templates.id", ondelete="SET NULL"))
+    template_version_id = Column(UUID(as_uuid=True), ForeignKey("style_template_versions.id", ondelete="SET NULL"))
+    source_kind = Column(String(16), nullable=False, default="upload")  # upload|url
+    source_filename = Column(String(255))
+    source_url = Column(Text)
+    storage_path = Column(Text)
+    sha256 = Column(String(64))
+    size_bytes = Column(BigInteger)
+    duration_seconds = Column(Float)
+    width = Column(Integer)
+    height = Column(Integer)
+    fps = Column(Float)
+    engine = Column(String(64), nullable=False, default="rea-video")
+    engine_version = Column(String(32))
+    status = Column(String(32), nullable=False, default="queued")  # queued|running|succeeded|failed|unavailable
+    error_code = Column(String(64))
+    error_message = Column(Text)
+    diagnostics = Column(JSON, default=dict)
+    result = Column(JSON, default=dict)
+    options = Column(JSON, default=dict)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class StyleShot(Base):
+    """One normalized shot from an analysis, bound to a template version."""
+
+    __tablename__ = "style_shots"
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "index", name="uq_style_shots_analysis_index"),
+        Index("ix_style_shots_template", "template_id", "template_version_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    analysis_id = Column(UUID(as_uuid=True), ForeignKey("style_analyses.id", ondelete="CASCADE"), nullable=False)
+    template_id = Column(UUID(as_uuid=True), ForeignKey("style_templates.id", ondelete="CASCADE"))
+    template_version_id = Column(UUID(as_uuid=True), ForeignKey("style_template_versions.id", ondelete="CASCADE"))
+    index = Column(Integer, nullable=False)
+    label = Column(String(48))
+    method = Column(String(48))
+    confidence = Column(Float)
+    start_seconds = Column(Float)
+    end_seconds = Column(Float)
+    duration_seconds = Column(Float)
+    settings = Column(JSON, default=dict)
+    captions = Column(JSON, default=list)
+    prompts = Column(JSON, default=dict)
+    required_inputs = Column(JSON, default=list)
+    constraints = Column(JSON, default=list)
+    unknowns = Column(JSON, default=list)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class StyleUnknown(Base):
+    """An explicit gap/uncertainty in an analysis or generated spec."""
+
+    __tablename__ = "style_unknowns"
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "code", name="uq_style_unknowns_analysis_code"),
+        Index("ix_style_unknowns_template", "template_id", "template_version_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    analysis_id = Column(UUID(as_uuid=True), ForeignKey("style_analyses.id", ondelete="CASCADE"), nullable=False)
+    template_id = Column(UUID(as_uuid=True), ForeignKey("style_templates.id", ondelete="CASCADE"))
+    template_version_id = Column(UUID(as_uuid=True), ForeignKey("style_template_versions.id", ondelete="CASCADE"))
+    code = Column(String(64), nullable=False)
+    category = Column(String(48), nullable=False, default="other")
+    severity = Column(String(16), nullable=False, default="medium")  # low|medium|high
+    question = Column(Text, nullable=False)
+    evidence = Column(JSON, default=dict)
+    status = Column(String(16), nullable=False, default="open")  # open|resolved
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 # Relationships declared after all classes exist.
 Workflow.project = relationship("Project")
 Workflow.executions = relationship("WorkflowExecution", back_populates="workflow")
 Workflow.versions = relationship("WorkflowVersion", back_populates="workflow", order_by="WorkflowVersion.version")
 WorkflowExecution.workflow = relationship("Workflow", back_populates="executions")
 WorkflowVersion.workflow = relationship("Workflow", back_populates="versions")
+
+# Style relationships. StyleTemplate/StyleTemplateVersion/StyleAnalysis have two FK
+# paths between some pairs (template_id and template_version_id/analysis_id), so the
+# pairs that are unambiguous use back_populates; the StyleTemplateVersion <->
+# StyleAnalysis pair is intentionally left without a relationship (the FK columns are
+# written explicitly and queried directly) to keep mapper configuration unambiguous.
+StyleTemplate.versions = relationship(
+    "StyleTemplateVersion",
+    back_populates="template",
+    order_by="StyleTemplateVersion.version",
+)
+StyleTemplateVersion.template = relationship("StyleTemplate", back_populates="versions")
+StyleTemplate.analyses = relationship(
+    "StyleAnalysis",
+    back_populates="template",
+)
+StyleAnalysis.template = relationship("StyleTemplate", back_populates="analyses")
+StyleAnalysis.shots = relationship(
+    "StyleShot",
+    back_populates="analysis",
+    order_by="StyleShot.index",
+)
+StyleAnalysis.unknowns = relationship(
+    "StyleUnknown",
+    back_populates="analysis",
+)
+StyleShot.analysis = relationship("StyleAnalysis", back_populates="shots")
+StyleUnknown.analysis = relationship("StyleAnalysis", back_populates="unknowns")
 
 ContentItem.project = relationship("Project")
 ContentItem.versions = relationship("ContentVersion", back_populates="content")

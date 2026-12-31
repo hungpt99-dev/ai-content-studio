@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -83,7 +83,7 @@ def test_provider(connection_id: str, body: TestIn | None = None, request=None,
 
 
 @router.post("/{connection_id}/revoke")
-def revoke_provider(connection_id: str, request=None, user: User = Depends(current_user), db=Depends(get_db)):
+def revoke_provider(connection_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     try:
         row = _get(db, user, uuid.UUID(connection_id))
     except ValueError:

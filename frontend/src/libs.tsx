@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { LayoutTemplate } from "lucide-react";
 import { api, errorMessage } from "./api";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, StatCard, StatusBadge, Spinner, EmptyState, ErrorState, PageHeader, Field, TextInput, Textarea, Select } from "./ui";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, StatCard, StatusBadge, Spinner, EmptyState, ErrorState, PageHeader, Field, TextInput, Textarea, Select, Tabs, LoadingState } from "./ui";
 
 type Project = { id: string; name: string; slug: string };
 
@@ -478,65 +479,366 @@ export function PromptStudio() {
 }
 
 export function TemplatesPage() {
+  const [tab, setTab] = useState<"style" | "content">("style");
   const [items, setItems] = useState<any[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", kind: "video", description: "", project_id: "" });
   const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [styleItems, setStyleItems] = useState<any[]>([]);
+  const [styleLoading, setStyleLoading] = useState(false);
+  const [styleErr, setStyleErr] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<any>(null);
+  const [analysisId, setAnalysisId] = useState<string | null>(null);
+  const [showAnalyze, setShowAnalyze] = useState(false);
+  const [analysisFile, setAnalysisFile] = useState<File | null>(null);
+  const [analysisUrl, setAnalysisUrl] = useState("");
+  const [analysisProject, setAnalysisProject] = useState("");
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [detail, setDetail] = useState<any>(null);
 
-  const load = () => api.get("/api/templates").then((d) => setItems(d.items || d || [])).catch((e) => setErr(errorMessage(e)));
-  useEffect(() => { load(); api.get("/api/projects").then((d) => setProjects(d.items || [])).catch(() => {}); }, []);
+  const load = () => {
+    setErr(null);
+    setLoading(true);
+    api.get("/api/templates")
+      .then((d) => setItems(d.items || d || []))
+      .catch((e) => setErr(errorMessage(e)))
+      .finally(() => setLoading(false));
+  };
+
+  const loadStyle = () => {
+    setStyleErr(null);
+    setStyleLoading(true);
+    Promise.all([
+      api.get("/api/style-templates?limit=100"),
+      api.get("/api/style-templates/analyses?limit=20"),
+    ]).then(([t, a]) => {
+      setStyleItems(t.items || []);
+      setAnalysis(null);
+      setAnalysisId(null);
+    }).catch((e) => setStyleErr(errorMessage(e)))
+      .finally(() => setStyleLoading(false));
+  };
+
+  useEffect(() => {
+    api.get("/api/projects").then((d) => setProjects(d.items || [])).catch(() => {});
+    if (tab === "content") load();
+    if (tab === "style") loadStyle();
+  }, [tab]);
+
+  useEffect(() => {
+    if (!analysisId) return;
+    let timer: number | undefined;
+    const tick = async () => {
+      try {
+        const d = await api.get(`/api/style-templates/analyses/${analysisId}`);
+        setAnalysis(d);
+        if (["succeeded", "failed", "unavailable"].includes(d.status)) {
+          setAnalysisId(null);
+          loadStyle();
+        } else {
+          timer = window.setTimeout(tick, 3000);
+        }
+      } catch (e) {
+        setAnalysis((prev: any) => ({ ...(prev || {}), error: errorMessage(e) }));
+        setAnalysisId(null);
+      }
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [analysisId]);
+
+  const startAnalysis = async () => {
+    if (!analysisFile && !analysisUrl) {
+      setMsg("Choose a video file or a TikTok/YouTube URL.");
+      return;
+    }
+    setAnalysisBusy(true);
+    setMsg(null);
+    try {
+      const fd = new FormData();
+      if (analysisFile) fd.append("file", analysisFile);
+      else fd.append("url", analysisUrl);
+      if (analysisProject) fd.append("project_id", analysisProject);
+      fd.append("create_template", "true");
+      const d = await api.post("/api/style-templates/analyses", fd);
+      setAnalysis(d);
+      setAnalysisId(d.id);
+      setShowAnalyze(false);
+      setAnalysisFile(null);
+      setAnalysisUrl("");
+    } catch (e) {
+      setMsg(errorMessage(e));
+    } finally {
+      setAnalysisBusy(false);
+    }
+  };
+
+  const openDetail = async (t: any) => {
+    setDetail(null);
+    try {
+      setDetail(await api.get(`/api/style-templates/${t.id}`));
+    } catch (e) {
+      setMsg(errorMessage(e));
+    }
+  };
 
   const create = async () => {
     try {
       await api.post("/api/templates", { name: form.name, kind: form.kind, description: form.description, project_id: form.project_id || null });
-      setMsg("Template created."); setForm({ name: "", kind: "video", description: "", project_id: "" }); load();
+      setMsg("Template created.");
+      setForm({ name: "", kind: "video", description: "", project_id: "" });
+      load();
     } catch (e) { setMsg(errorMessage(e)); }
   };
 
   const toggle = async (t: any) => {
-    try { await api.post(`/api/templates/${t.id}/status`, { active: !t.active }); setMsg("Status updated."); load(); }
-    catch (e) { setMsg(errorMessage(e)); }
+    try {
+      await api.post(`/api/templates/${t.id}/status`, { status: t.active ? "retired" : "active" });
+      setMsg("Status updated.");
+      load();
+    } catch (e) { setMsg(errorMessage(e)); }
   };
+
+  const actionUnavailable = "Run creation/instantiation is not wired in this build, so Use stays disabled rather than faking a result.";
+  const contentKinds = ["video", "intro", "outro", "ranking", "tier_list", "countdown", "versus", "showcase", "subtitle", "background"];
 
   return (
     <>
-      <PageHeader title="Templates" subtitle="Video, layout and subtitle templates with project ownership and active status."
-        actions={<Button onClick={create}>Create template</Button>} />
+      <PageHeader title="Templates" subtitle="Style templates (brand and layout presets) are kept separate from content templates (video, intro, outro and similar)."
+        actions={<Button onClick={() => setTab("content")}>Create content template</Button>} />
+
       {msg && <div className="mb-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-action">{msg}</div>}
-      {err && <ErrorState message={err} onRetry={load} />}
-      <div className="mb-3 grid gap-2 sm:grid-cols-4">
-        <TextInput placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-          {["video","intro","outro","ranking","tier_list","countdown","versus","showcase","subtitle","background"].map((k) => <option key={k} value={k}>{k}</option>)}
-        </Select>
-        <TextInput placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <Select value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })}><option value="">Global / shared</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+      <div className="mb-3 rounded-lg border border-border bg-surface-muted/40 px-3 py-2 text-xs text-text-muted">
+        Style templates are created by analysis-only <code className="font-mono">rea-video decompose</code>; the source
+        is never reused in output. Content templates remain separate under <code className="font-mono">/api/templates</code>.
       </div>
-      <Card>
-        <CardHeader><CardTitle>{items.length} templates</CardTitle></CardHeader>
-        <CardBody>
-          {items.length === 0 && <EmptyState title="No templates" hint="Create a template or import one from the renderer library." />}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs uppercase tracking-wide text-text">
-                <th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Kind</th><th className="py-2 pr-3">Project</th><th className="py-2 pr-3">Status</th><th className="py-2">Active</th>
-              </tr></thead>
-              <tbody>
-                {items.map((t) => (
-                  <tr key={t.id} className="border-t border-border-strong">
-                    <td className="py-2 pr-3"><div className="font-medium">{t.name}</div><div className="text-xs text-text">v{t.version}</div></td>
-                    <td className="py-2 pr-3"><Badge tone="slate">{t.kind}</Badge></td>
-                    <td className="py-2 pr-3 text-xs">{t.project_name || "shared"}</td>
-                    <td className="py-2 pr-3"><StatusBadge value={t.status} /></td>
-                    <td className="py-2"><input type="checkbox" checked={!!t.active} onChange={() => toggle(t)} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardBody>
-      </Card>
+
+      <Tabs
+        tabs={[
+          { id: "style", label: "Style templates" },
+          { id: "content", label: "Content templates" },
+        ]}
+        value={tab}
+        onChange={(id) => setTab(id as "style" | "content")}
+      />
+
+      {tab === "style" ? (
+        <>
+          {analysis && (
+            <Card className="mb-3">
+              <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>Analysis {analysis.id ? String(analysis.id).slice(0, 8) : ""}</CardTitle>
+                <StatusBadge value={analysis.status} />
+              </CardHeader>
+              <CardBody>
+                <div className="text-sm">
+                  {analysis.status === "queued" || analysis.status === "running"
+                    ? "Analyzing the source. This is analysis only; no generation or source reuse is started."
+                    : analysis.status === "succeeded"
+                      ? "Analysis succeeded. A style template version was created when the analysis requested one."
+                      : "The analysis did not complete. No style template was generated."}
+                </div>
+                {analysis.error_message && <div className="mt-2 text-xs text-danger">{analysis.error_message}</div>}
+                {analysis.template_id && (
+                  <div className="mt-2 text-xs text-text-muted">
+                    Template: <code className="font-mono">{analysis.template_id ? String(analysis.template_id).slice(0, 8) : "—"}</code>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
+          {showAnalyze && (
+            <Card className="mb-3">
+              <CardHeader><CardTitle>Analyze a reference video</CardTitle></CardHeader>
+              <CardBody>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-xs text-text-muted">
+                    Video file
+                    <input
+                      type="file"
+                      accept="video/*"
+                      className="mt-1 w-full rounded-md border border-border bg-surface px-2 py-2 text-sm"
+                      onChange={(e) => setAnalysisFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                  <TextInput
+                    placeholder="Or TikTok/YouTube URL"
+                    value={analysisUrl}
+                    onChange={(e) => setAnalysisUrl(e.target.value)}
+                  />
+                  <Select
+                    value={analysisProject}
+                    onChange={(e) => setAnalysisProject(e.target.value)}
+                    className="sm:col-span-2"
+                  >
+                    <option value="">Org-level / no project</option>
+                    {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </Select>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button onClick={startAnalysis} disabled={analysisBusy || (!analysisFile && !analysisUrl)}>
+                    {analysisBusy ? "Starting analysis…" : "Start analysis"}
+                  </Button>
+                  <span className="text-xs text-text-muted">
+                    Uploads are size/duration capped; URLs are allowlisted. The source is stored only for this analysis.
+                  </span>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>Style templates</CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => setShowAnalyze((v) => !v)}>
+                  {showAnalyze ? "Cancel" : "Analyze reference video"}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={loadStyle} disabled={styleLoading}>
+                  {styleLoading ? "Loading…" : "Refresh"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardBody>
+              {styleLoading ? (
+                <LoadingState label="Loading style templates" rows={4} />
+              ) : styleErr ? (
+                <ErrorState message={styleErr} onRetry={loadStyle} />
+              ) : styleItems.length === 0 ? (
+                <EmptyState
+                  title="No style templates yet"
+                  hint="Analyze an uploaded video or an allowlisted TikTok/YouTube URL. The result is saved as an editable, versioned style spec."
+                />
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {styleItems.map((t) => (
+                    <div key={t.id} className="rounded-lg border border-border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-text">{t.name}</div>
+                          <div className="mt-0.5 text-xs text-text-muted">
+                            v{t.current_version} · {t.status} · {t.kind}
+                          </div>
+                        </div>
+                        <Badge tone="slate">{String(t.id).slice(0, 8)}</Badge>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => openDetail(t)}>Details</Button>
+                        <Button size="sm" disabled title={actionUnavailable}>Use</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+
+          {detail && (
+            <Card className="mt-3">
+              <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>Template detail</CardTitle>
+                <Button size="sm" variant="ghost" onClick={() => setDetail(null)}>Close</Button>
+              </CardHeader>
+              <CardBody>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div><div className="text-xs text-text-muted">Shots</div><div className="text-sm">{detail.shot_count ?? 0}</div></div>
+                  <div><div className="text-xs text-text-muted">Unknowns</div><div className="text-sm">{detail.unknown_count ?? 0}</div></div>
+                  <div><div className="text-xs text-text-muted">Version</div><div className="text-sm">{detail.version?.version || "—"}</div></div>
+                </div>
+                {detail.spec && (
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-sm font-medium">Normalized style spec</summary>
+                    <pre className="mt-2 overflow-auto rounded-md bg-surface-muted p-3 text-xs">
+                      {JSON.stringify(detail.spec, null, 2)}
+                    </pre>
+                  </details>
+                )}
+              </CardBody>
+            </Card>
+          )}
+        </>
+      ) : (
+        <>
+          <Card className="mb-3">
+            <CardHeader><CardTitle>Create content template</CardTitle></CardHeader>
+            <CardBody>
+              <div className="grid gap-2 sm:grid-cols-4">
+                <TextInput placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+                  {contentKinds.map((k) => <option key={k} value={k}>{k}</option>)}
+                </Select>
+                <TextInput placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                <Select value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })}>
+                  <option value="">Global / shared</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <Button onClick={create}>Create template</Button>
+                <span className="text-xs text-text-muted">Content templates only; style templates need a separate API.</span>
+              </div>
+            </CardBody>
+          </Card>
+
+          {err && <ErrorState message={err} onRetry={load} />}
+          <Card>
+            <CardHeader className="flex items-center justify-between">
+              <CardTitle>Content templates</CardTitle>
+              <span className="text-xs text-text-muted">
+                {loading ? "Loading…" : `${items.length} active template${items.length === 1 ? "" : "s"}`}
+              </span>
+            </CardHeader>
+            <CardBody>
+              {loading ? (
+                <LoadingState label="Loading content templates" rows={4} />
+              ) : err ? null : items.length === 0 ? (
+                <EmptyState title="No content templates" hint="Create one above or import one from the renderer library." />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-wide text-text">
+                        <th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Kind</th><th className="py-2 pr-3">Project</th>
+                        <th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Formats</th><th className="py-2">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((t) => (
+                        <tr key={t.id} className="border-t border-border-strong align-top">
+                          <td className="py-2 pr-3">
+                            <div className="font-medium">{t.name}</div>
+                            <div className="text-xs text-text">v{t.version}</div>
+                          </td>
+                          <td className="py-2 pr-3"><Badge tone="slate">{t.kind}</Badge></td>
+                          <td className="py-2 pr-3 text-xs">{t.project_name || "shared"}</td>
+                          <td className="py-2 pr-3"><StatusBadge value={t.status || (t.active ? "active" : "retired")} /></td>
+                          <td className="py-2 pr-3 text-xs">{(t.supported_formats || []).join(", ") || "—"}</td>
+                          <td className="py-2">
+                            <div className="flex flex-wrap gap-1">
+                              <Button size="sm" variant="ghost" disabled title={actionUnavailable}>Analyze</Button>
+                              <Button size="sm" variant="ghost" disabled title={actionUnavailable}>Use</Button>
+                              <Button size="sm" variant="secondary" onClick={() => toggle(t)}>
+                                {t.active ? "Retire" : "Activate"}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardBody>
+          </Card>
+          <p className="mt-2 text-xs text-text-muted">
+            Analyze and Use call endpoints that do not exist in this build; they are disabled. Status changes still use
+            the implemented template status endpoint.
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -730,6 +1032,8 @@ export function Settings() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [newUser, setNewUser] = useState({ email: "", password: "", display_name: "", global_role: "viewer" });
+  const [newProvider, setNewProvider] = useState({ name: "", provider: "openai_compatible", base_url: "", api_key: "", default_model: "", is_default: true });
+  const [savingProvider, setSavingProvider] = useState(false);
 
   const load = () => {
     api.get("/api/system/status").then(setStatus).catch((e) => setErr(errorMessage(e)));
@@ -743,6 +1047,42 @@ export function Settings() {
     try { await api.post("/api/system/users", newUser); setMsg("User created."); setNewUser({ email: "", password: "", display_name: "", global_role: "viewer" }); load(); }
     catch (e) { setMsg(errorMessage(e)); }
   };
+
+  const createProvider = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newProvider.name.trim()) { setMsg("Provider name is required."); return; }
+    setSavingProvider(true);
+    try {
+      await api.post("/api/system/providers", {
+        name: newProvider.name.trim(),
+        provider: newProvider.provider,
+        base_url: newProvider.base_url || null,
+        api_key: newProvider.api_key || null,
+        default_model: newProvider.default_model || null,
+        is_default: newProvider.is_default,
+      });
+      setNewProvider({ name: "", provider: "openai_compatible", base_url: "", api_key: "", default_model: "", is_default: false });
+      setMsg("Provider connection saved.");
+      load();
+    } catch (e) {
+      setMsg(errorMessage(e));
+    } finally {
+      setSavingProvider(false);
+    }
+  };
+
+  const testProvider = async (id: string) => {
+    try { await api.post(`/api/system/providers/${id}/test`, {}); setMsg("Provider tested."); load(); }
+    catch (e) { setMsg(errorMessage(e)); }
+  };
+
+  const revokeProvider = async (id: string) => {
+    if (!window.confirm("Revoke this provider's stored key? You can add a new one afterward.")) return;
+    try { await api.post(`/api/providers/${id}/revoke`, {}); setMsg("Provider key revoked."); load(); }
+    catch (e) { setMsg(errorMessage(e)); }
+  };
+
+  const activeProviders = providers.filter((p) => p.status !== "revoked");
 
   return (
     <>
@@ -782,15 +1122,49 @@ export function Settings() {
         <Card>
           <CardHeader><CardTitle>Provider connections</CardTitle></CardHeader>
           <CardBody>
-            {providers.length === 0 && <EmptyState title="No providers configured" hint="Configure global provider connections in the AI configuration; secrets stay server-side." />}
+            {activeProviders.length === 0 && <EmptyState title="No providers configured" hint="Add a connection below; secrets stay server-side." />}
             <ul className="divide-y divide-border">
-              {providers.map((p) => (
-                <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{p.name || p.provider}<span className="ml-2 text-xs text-text">{p.provider} · v{p.version}</span></span>
-                  <StatusBadge value={p.status} />
+              {activeProviders.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span>{p.name || p.provider}<span className="ml-2 text-xs text-text">{p.provider}{p.default_model ? ` · ${p.default_model}` : ""}</span></span>
+                  <span className="flex items-center gap-2">
+                    <StatusBadge value={p.status} />
+                    <Button size="sm" variant="subtle" onClick={() => testProvider(p.id)}>Test</Button>
+                    <Button size="sm" variant="ghost" onClick={() => revokeProvider(p.id)}>Revoke</Button>
+                  </span>
                 </li>
               ))}
             </ul>
+            <form onSubmit={createProvider} className="mt-4 grid gap-2 sm:grid-cols-2">
+              <Field label="Name" className="sm:col-span-2">
+                <TextInput value={newProvider.name} onChange={(e) => setNewProvider({ ...newProvider, name: e.target.value })} placeholder="e.g. Local model" />
+              </Field>
+              <Field label="Provider">
+                <Select value={newProvider.provider} onChange={(e) => setNewProvider({ ...newProvider, provider: e.target.value })}>
+                  <option value="openai_compatible">OpenAI-compatible</option>
+                  <option value="local">Local</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic</option>
+                </Select>
+              </Field>
+              <Field label="Default model">
+                <TextInput value={newProvider.default_model} onChange={(e) => setNewProvider({ ...newProvider, default_model: e.target.value })} placeholder="gpt-4o-mini / llama3.1" />
+              </Field>
+              <Field label="Base URL" className="sm:col-span-2">
+                <TextInput value={newProvider.base_url} onChange={(e) => setNewProvider({ ...newProvider, base_url: e.target.value })} placeholder="https://api.openai.com/v1 or http://host:11434/v1" />
+              </Field>
+              <Field label="API key" className="sm:col-span-2">
+                <TextInput type="password" value={newProvider.api_key} onChange={(e) => setNewProvider({ ...newProvider, api_key: e.target.value })} placeholder="Stored encrypted; never returned" autoComplete="new-password" />
+              </Field>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <input type="checkbox" checked={newProvider.is_default} onChange={(e) => setNewProvider({ ...newProvider, is_default: e.target.checked })} />
+                Default provider
+              </label>
+              <div className="flex items-center gap-2 sm:col-span-2">
+                <Button type="submit" disabled={savingProvider}>{savingProvider ? "Saving…" : "Add provider"}</Button>
+                <span className="text-xs text-text-muted">Key is encrypted at rest and never shown again.</span>
+              </div>
+            </form>
           </CardBody>
         </Card>
       </div>
