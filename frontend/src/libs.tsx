@@ -497,6 +497,10 @@ export function TemplatesPage() {
   const [analysisProject, setAnalysisProject] = useState("");
   const [analysisBusy, setAnalysisBusy] = useState(false);
   const [detail, setDetail] = useState<any>(null);
+  const [showVersion, setShowVersion] = useState(false);
+  const [versionSpec, setVersionSpec] = useState("");
+  const [versionBusy, setVersionBusy] = useState(false);
+  const [versionMsg, setVersionMsg] = useState<string | null>(null);
 
   const load = () => {
     setErr(null);
@@ -578,9 +582,32 @@ export function TemplatesPage() {
   const openDetail = async (t: any) => {
     setDetail(null);
     try {
-      setDetail(await api.get(`/api/style-templates/${t.id}`));
+      const d = await api.get(`/api/style-templates/${t.id}`);
+      setDetail(d);
+      setVersionSpec(d?.spec ? JSON.stringify(d.spec, null, 2) : "");
+      setShowVersion(false);
+      setVersionMsg(null);
     } catch (e) {
       setMsg(errorMessage(e));
+    }
+  };
+
+  const createVersion = async () => {
+    if (!detail?.template?.id) { setVersionMsg("Select a template first."); return; }
+    let spec: any;
+    try { spec = JSON.parse(versionSpec); }
+    catch { setVersionMsg("The spec is not valid JSON."); return; }
+    setVersionBusy(true);
+    setVersionMsg(null);
+    try {
+      await api.post(`/api/style-templates/${detail.template.id}/versions`, { spec });
+      setVersionMsg("New version created.");
+      setShowVersion(false);
+      setDetail(await api.get(`/api/style-templates/${detail.template.id}`));
+    } catch (e) {
+      setVersionMsg(errorMessage(e));
+    } finally {
+      setVersionBusy(false);
     }
   };
 
@@ -755,6 +782,31 @@ export function TemplatesPage() {
                       {JSON.stringify(detail.spec, null, 2)}
                     </pre>
                   </details>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button size="sm" onClick={() => setShowVersion((v) => !v)}>
+                    {showVersion ? "Cancel new version" : "New version"}
+                  </Button>
+                  {versionMsg && <span className="text-xs text-text-muted">{versionMsg}</span>}
+                </div>
+                {showVersion && (
+                  <div className="mt-2">
+                    <label className="text-xs text-text-muted">New version spec (JSON)</label>
+                    <textarea
+                      className="mt-1 w-full rounded-md border border-border bg-surface p-2 font-mono text-xs"
+                      rows={8}
+                      value={versionSpec}
+                      onChange={(e) => setVersionSpec(e.target.value)}
+                    />
+                    <div className="mt-2 flex items-center gap-2">
+                      <Button size="sm" variant="primary" disabled={versionBusy} onClick={createVersion}>
+                        {versionBusy ? "Creating…" : "Create version"}
+                      </Button>
+                      <span className="text-xs text-text-muted">
+                        The new version becomes current; the previous version stays available.
+                      </span>
+                    </div>
+                  </div>
                 )}
               </CardBody>
             </Card>
