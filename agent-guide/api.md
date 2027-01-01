@@ -467,3 +467,18 @@ X-N8N-Signature: sha256=<hex>
  "order_index":6,"status":"succeeded","delivery_id":"...",
  "output":{"video_path":"/opt/top5-render/renders/.../video.mp4","qc_pass":true}}
 ```
+### 6.3 Operational notes (Phase 4)
+
+- `POST /api/production/runs` now sends `project_id` in the n8n webhook payload so the
+  `script` step can fetch `/api/projects/{project_id}/ai-config` without an extra lookup.
+- The full path is default: script uses the project AI config plus the n8n `AI Gateway`
+  credential; assets are explicit template placeholders; storyboard maps script scenes to
+  template shots; TTS reports `no_tts_engine` and render uses a silent bed; render calls
+  `/render-script`; QC fails the run via `run.failed` with `step_key=qc` instead of continuing.
+- The orchestrator keeps a `Callback context` node so the terminal callback includes the run's
+  signed callback URL after sub-workflow outputs replace the input item.
+- `/api/costs/alerts` and `/api/projects/{id}/members` were fixed (`.all()` misuse and joined
+  `User` iteration) and return 200 in the live deployment.
+- Live n8n import/activation was not run: the 13-workflow package imports inactive and
+  publishing remains disabled. A real full execution needs an AI credential, a TTS engine/voice,
+  and (for publishing) a social adapter.
