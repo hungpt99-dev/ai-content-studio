@@ -1,0 +1,87 @@
+{
+  "name": "step-research",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "2731199559879928831"
+    },
+    {
+      "name": "Load content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `http://ai-studio:8000/api/content/` + $json.content_id }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "7634964338312644629"
+    },
+    {
+      "name": "Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst content = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/content/${$json.content_id}` });\nreturn [{ json: { ok: true, content, content_id: $json.content_id, project_id: $json.project_id, template_id: $json.template_id, callback_url: $json.callback_url, spec: $json.spec || {}, shots: $json.shots || $json.spec?.shots || [], notes: [] } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5664223643777277774"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Load content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load content": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

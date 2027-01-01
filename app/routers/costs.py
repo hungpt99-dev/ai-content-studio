@@ -285,8 +285,10 @@ def budget_status_for_project(
 
 @router.get("/alerts")
 def alerts(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = list(db.scalars(select(BudgetAlert).where(BudgetAlert.resolved_at.is_(None))
-                          .order_by(BudgetAlert.created_at.desc()).limit(100).all()))
+    rows = list(db.scalars(
+        select(BudgetAlert).where(BudgetAlert.resolved_at.is_(None))
+        .order_by(BudgetAlert.created_at.desc()).limit(100)
+    ))
     return {"items": [{"id": str(a.id), "project_id": str(a.project_id) if a.project_id else None,
                       "budget_id": str(a.budget_id) if a.budget_id else None, "level": a.level,
                       "utilization": float(a.utilization or 0), "message": a.message,

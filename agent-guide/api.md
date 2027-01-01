@@ -393,3 +393,92 @@ creation 500 on a unique violation.
 Not verified (needs credentials/services not present): AI/TTS provider success paths, real
 publishing adapters, webhook delivery, n8n execution metadata, Test Studio full render with
 costs, MCP authorization behavior.
+
+## 6. Style templates and n8n production runs (Phase 1/3 additions)
+
+### 6.1 Style-template analysis (analysis-only)
+
+Auth: any logged-in user; project-scoped resources require project viewer.
+
+| Method & path | Purpose / inputs | Response / errors |
+| --- | --- | --- |
+| `POST /api/style-templates/analyses` | Multipart `file` **or** form `url` (exactly one), optional `name`, `project_id`, `create_template` (default true), `vlm` (default false), `ocr_lang` (en/zh/ja/ko), `stems`, `asr`, `timeout_seconds` (30–3600), `workers` (1–16). Uploads are capped by `STYLE_ANALYSIS_MAX_BYTES` (default 1 GiB) and duration by 600 s; URLs are allowlisted and probed. Runs `rea-video decompose` only; never plan/remake/generate. | `202 {"id","status":"queued","status_url"}`. `422 source_required`, `invalid_ocr_lang`, `invalid_timeout`, `invalid_workers`, `file_too_large`; `503 rea_video_missing`/`ffprobe_missing`/`unavailable`; `400` invalid source. |
+| `GET /api/style-templates/analyses?project_id=&status=&limit=` | List analyses (newest first). `{"items":[...],"count"}`. | |
+| `GET /api/style-templates/analyses/{analysis_id}` | Status/summary/source/template ids. | `404 analysis_not_found`; `409` not needed for status. |
+| `GET /api/style-templates/analyses/{analysis_id}/spec` | Normalized spec when `succeeded`. | `409 analysis_not_ready` with `{status,error_code}` otherwise. |
+| `GET /api/style-templates?project_id=&status=&q=&limit=` | List style templates (name, current_version, status, project_id, version_id). | |
+| `GET /api/style-templates/{template_id}` | Template + current version + spec + `shot_count` + `unknown_count`. | `404 template_not_found`. |
+| `GET /api/style-templates/{template_id}/versions` | Versions with full specs. | |
+| `GET /api/style-templates/{template_id}/spec` | Current version spec. | `404 version_not_found` if no version. |
+| `GET /api/style-templates/{template_id}/shots` | Per-shot settings/captions/prompts/required inputs/constraints/unknowns. | |
+| `GET /api/style-templates/{template_id}/unknowns` | Explicit unknowns (open/resolved). | |
+
+The analysis worker runs in a daemon thread, writes `style_analyses`, `style_templates`,
+`style_template_versions`, `style_shots`, and `style_unknowns`, and marks
+`unavailable` when rea-video/ffprobe are missing. `create_template=false` still persists
+the analysis and spec but no template. The source is stored only for the analysis and is
+not reused in output.
+
+### 6.2 Production runs (n8n-triggered)
+
+Auth: project editor+ to create; reviewer+ (not the author) to decide; manager+ to retry/cancel.
+Global owner/admin bypass project checks. The callback endpoint is public but HMAC-signed.
+
+| Method & path | Purpose / inputs | Response / errors |
+| --- | --- | --- |
+| `POST /api/production/runs` | Body `project_id`, `content_id`, optional `template_id` (style template id), `template_version`, `topic`, `assets`, optional `idempotency_key`. Creates the run ledger, seeds 10 steps, calls the n8n webhook. Requires `N8N_WEBHOOK_SECRET` and `N8N_CALLBACK_SECRET`; otherwise the run is `failed` with a config error. | `202 {"run": <run>, "callback_url": "..."}`. `400 content_not_in_project`, `404 project_not_found/template_not_found`, `403 project_access_denied`. |
+| `GET /api/production/runs?project_id=&status=&limit=` | List summaries (workflow name/version, project name, cost/duration aliases). `{"items":[...],"total"}`. | `403`/404 for unauthorized project. |
+| `GET /api/production/runs/{run_id}` | Full run: steps (`steps` and `stages` alias), callbacks, cost/duration, n8n execution/provenance. | `404 run_not_found`, `403 project_access_denied`. |
+| `POST /api/production/runs/{run_id}/decision` | Body `decision` (`approved`/`rejected`/`changes_requested`) and optional `notes`. Records an `ApprovalRecord`, invalidates prior approvals for that video version, rejects self-approval, and best-effort calls the n8n resume webhook. | `200 {"ok","approval_id","n8n_resume","run"}`. `403 self_approval_not_allowed`/project access, `409 run_not_awaiting_approval`/`video_not_found`, `400 invalid_decision`. |
+| `POST /api/production/runs/{run_id}/retry` | Manager; creates a new attempt (old attempt preserved) and calls n8n. | `200 {"run": <new run>}`. `400 not_retryable`, `403/404`. |
+| `POST /api/production/runs/{run_id}/cancel` | Manager; best-effort n8n cancel plus ledger cancellation. | `200 {"run": <run>}`. `400 not_cancellable`, `403/404`. |
+| `POST /api/n8n/callbacks/{token}` | Public signed callback. Headers `X-Studio-Token`, `X-N8N-Timestamp`, `X-N8N-Signature: sha256=<HMAC-SHA256(secret, timestamp + "." + raw_body)>`. Body includes `event`, `run_id`, `attempt`, `step_key`/`order_index`, `status`, optional `output`/`error`, `delivery_id`. | `200 {"ok","duplicate","message"}`; `401 invalid_signature`, `404 callback_run_not_found`, `400 invalid_json/callback_error`. Duplicate `delivery_id` returns `duplicate: true` without mutation. |
+
+Run statuses: `queued`, `running`, `awaiting_approval`, `succeeded`, `failed`,
+`blocked`, `cancelled`. Step statuses: `pending`, `running`, `succeeded`, `failed`,
+`waiting`, `blocked`, `skipped`, `cancelled`. A render callback with an output under
+`/opt/top5-render/renders/` creates a new content/video version and invalidates active
+approvals. `publish.requested` is recorded as `blocked` because no social adapter is
+enabled; publishing still requires a Studio decision and an adapter.
+
+Example — create a run and send a signed step callback (values elided):
+
+```http
+POST /api/production/runs HTTP/1.1
+Content-Type: application/json
+X-CSRF-Token: <csrf>
+
+{"project_id":"...","content_id":"...","template_id":"...","topic":"Top 5","assets":[]}
+```
+
+```json
+{"run":{"id":"...","status":"running","steps":[...],"stages":[...]},
+ "callback_url":"https://ai-studio.home.arpa/api/n8n/callbacks/..."}
+```
+
+```http
+POST /api/n8n/callbacks/<token> HTTP/1.1
+Content-Type: application/json
+X-Studio-Token: <N8N_WEBHOOK_SECRET>
+X-N8N-Timestamp: <unix>
+X-N8N-Signature: sha256=<hex>
+
+{"event":"step.completed","run_id":"...","attempt":1,"step_key":"render",
+ "order_index":6,"status":"succeeded","delivery_id":"...",
+ "output":{"video_path":"/opt/top5-render/renders/.../video.mp4","qc_pass":true}}
+```
+### 6.3 Operational notes (Phase 4)
+
+- `POST /api/production/runs` now sends `project_id` in the n8n webhook payload so the
+  `script` step can fetch `/api/projects/{project_id}/ai-config` without an extra lookup.
+- The full path is default: script uses the project AI config plus the n8n `AI Gateway`
+  credential; assets are explicit template placeholders; storyboard maps script scenes to
+  template shots; TTS reports `no_tts_engine` and render uses a silent bed; render calls
+  `/render-script`; QC fails the run via `run.failed` with `step_key=qc` instead of continuing.
+- The orchestrator keeps a `Callback context` node so the terminal callback includes the run's
+  signed callback URL after sub-workflow outputs replace the input item.
+- `/api/costs/alerts` and `/api/projects/{id}/members` were fixed (`.all()` misuse and joined
+  `User` iteration) and return 200 in the live deployment.
+- Live n8n import/activation was not run: the 13-workflow package imports inactive and
+  publishing remains disabled. A real full execution needs an AI credential, a TTS engine/voice,
+  and (for publishing) a social adapter.

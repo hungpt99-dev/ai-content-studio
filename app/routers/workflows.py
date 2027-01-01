@@ -847,13 +847,6 @@ def retry_failed(execution_id: str, request: Request, user: User = Depends(curre
     failed = [s for s in db.scalars(select(WorkflowStageExecution).where(WorkflowStageExecution.execution_id == execution.id)).all() if s.status == "failed"]
     if not failed:
         raise HTTPException(status_code=400, detail={"code": "no_failed_stages"})
-    for s in failed:
-        s.status = "pending"
-        s.error = None
-        s.attempt = (s.attempt or 1) + 1
-    execution.status = "running"
-    execution.error = None
-    db.commit()
     content = db.get(ContentItem, execution.content_id) if execution.content_id else None
     current = db.scalar(
         select(WorkflowVersion).where(WorkflowVersion.workflow_id == wf.id, WorkflowVersion.version == wf.current_version)
@@ -862,6 +855,12 @@ def retry_failed(execution_id: str, request: Request, user: User = Depends(curre
     new = WorkflowExecution(workflow_id=wf.id, workflow_version=wf.current_version, status="running",
                             trigger_type="retry", triggered_by=user.id, content_id=execution.content_id)
     db.add(new)
+    db.flush()
+    for i, s in enumerate(stages):
+        db.add(WorkflowStageExecution(
+            execution_id=new.id, order_index=i, stage_key=s.get("key"), stage_name=s.get("name"),
+            status="pending",
+        ))
     db.flush()
     result = _run_stages(db, new, db.get(Project, wf.project_id), content, stages, user, request)
     new.status = result["status"]

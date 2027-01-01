@@ -1,0 +1,94 @@
+{
+  "name": "step-render",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "2731199559879928831"
+    },
+    {
+      "name": "Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://100.97.201.97:8788/render-script",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": {
+          "name": "Top5 Render"
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, script: $json.script, storyboard: $json.storyboard, assets: $json.assets, audio_path: $json.audio_path || null, width: 1080, height: 1920, fps: 30 }) }}",
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "2909534571105762772"
+    },
+    {
+      "name": "Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst out = $json.render_output || $json || {};\nreturn [{ json: { ok: out.ok !== false, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5664223643777277774"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

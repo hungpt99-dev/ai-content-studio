@@ -1,0 +1,58 @@
+{
+  "name": "step-publish",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "2731199559879928831"
+    },
+    {
+      "name": "Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst payload = {\n  event: 'publish.requested',\n  run_id: $json.run_id,\n  attempt: $json.attempt,\n  step_key: 'publish',\n  order_index: 9,\n  status: 'blocked',\n  step_name: 'Publish',\n  error: 'Publishing is disabled; no social adapter is configured.',\n};\nreturn [{ json: { event: 'publish.requested', payload, callback_url: $json.callback_url } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5664223643777277774"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

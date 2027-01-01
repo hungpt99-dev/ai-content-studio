@@ -1,0 +1,194 @@
+{
+  "name": "step-script",
+  "nodes": [
+    {
+      "name": "Start",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "2731199559879928831"
+    },
+    {
+      "name": "Fetch AI config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `http://ai-studio:8000/api/projects/` + $json.project_id + `/ai-config` }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "4180322046977392215"
+    },
+    {
+      "name": "Merge spec",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst base = $('Start').first().json || {};\nreturn [{ json: { ...base, ai_config: $json, spec: base.spec || {}, shots: base.shots || base.spec?.shots || [] } }];\n"
+      },
+      "id": "8267683807488090771"
+    },
+    {
+      "name": "Build request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "\nconst spec = $json.spec || {};\nconst configs = $json.ai_config?.items || $json.ai_config || [];\nconst cfg = configs.find((c) => c.task === \"script\") || configs.find((c) => c.is_default);\nif (!cfg || !cfg.model) {\n  return [{ json: { ok: false, error_code: \"provider_missing\",\n    message: \"No project AI config for task 'script' is configured; add a model/provider in Studio or n8n.\" } }];\n}\nconst conn = cfg.connection || {};\nconst base = String(conn.base_url || \"https://api.openai.com/v1\").replace(/\\/+$/, \"\");\nconst shots = spec.shots || $json.shots || [];\nconst prompt = [\n  spec.prompts?.global_prompt || \"Recreate the analyzed style.\",\n  \"\",\n  `Topic: ${$json.topic || \"\"}`,\n  \"\",\n  \"Shots (method, settings, captions, prompts, required inputs, constraints):\",\n  JSON.stringify(shots, null, 2),\n  \"\",\n  \"Return a JSON object with: hook, scenes[] ({id,start,dur,narration,subtitle,visual,bullets}), verdict, cta.\",\n  \"Do not include source footage, script, faces, voice, logos or music from the reference.\",\n].join(\"\\n\");\nreturn [{ json: { ok: true, base_url: base, model: cfg.model,\n  parameters: cfg.parameters || {}, prompt, provider: conn.provider || null, spec,\n  content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic,\n  callback_url: $json.callback_url } };\n"
+      },
+      "id": "2506574327798406914"
+    },
+    {
+      "name": "Call LLM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url }}/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": {
+          "name": "AI Gateway"
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: [{ role: 'system', content: ($json.spec?.prompts?.global_prompt || '') }, { role: 'user', content: $json.prompt }], temperature: $json.parameters.temperature ?? 0.2, max_tokens: $json.parameters.max_tokens ?? 2000 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2122299166142346469"
+    },
+    {
+      "name": "Parse script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "\nconst resp = $json;\nconst content = resp?.choices?.[0]?.message?.content || resp?.text || null;\nlet script = null;\nif (content) {\n  try { script = JSON.parse(content.replace(/^```(?:json)?\\n|```$/g, \"\").trim()); }\n  catch { script = null; }\n}\nif (!script || !Array.isArray(script.scenes) || script.scenes.length === 0) {\n  return [{ json: { ok: false, error_code: \"invalid_script\",\n    message: \"The model returned no usable script scenes.\" } }];\n}\nreturn [{ json: { ok: true, script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];\n"
+      },
+      "id": "880644867543776149"
+    },
+    {
+      "name": "Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "\nif ($json.ok === false) return [{ json: $json }];\nreturn [{ json: { ok: true, script: $json.script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];\n"
+      },
+      "id": "5664223643777277774"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Fetch AI config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch AI config": {
+      "main": [
+        [
+          {
+            "node": "Merge spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge spec": {
+      "main": [
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build request": {
+      "main": [
+        [
+          {
+            "node": "Call LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call LLM": {
+      "main": [
+        [
+          {
+            "node": "Parse script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse script": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

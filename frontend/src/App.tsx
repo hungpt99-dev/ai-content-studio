@@ -8,6 +8,7 @@ import { MediaLibrary, WorkflowStudio, PromptStudio, TemplatesPage, SocialAccoun
 import { ProjectWorkspace } from "./project_pages";
 import { TestStudio } from "./test-studio";
 import { HistoryDetail } from "./history-detail";
+import { RunsList, RunDetail } from "./runs";
 import { Spinner } from "./ui";
 
 function Authed() {
@@ -31,6 +32,8 @@ function Authed() {
         <Route path="/content" element={<ContentIndex />} />
         <Route path="/content/:id" element={<ContentDetail />} />
         <Route path="/production" element={<ProductionQueue />} />
+        <Route path="/runs" element={<RunsList />} />
+        <Route path="/runs/:runId" element={<RunDetail />} />
         <Route path="/approvals" element={<ApprovalCenter />} />
         <Route path="/approvals/:videoId" element={<VideoReview />} />
         <Route path="/test-studio/history/:runId" element={<HistoryDetail />} />

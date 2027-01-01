@@ -493,7 +493,7 @@ export function CostChart({ data, height = 160 }: { data: { label: string; value
 export function DataTable({
   columns, rows, rowKey, onRowClick, empty, density = "normal",
 }: {
-  columns: { key: string; label: string; render?: (row: any) => ReactNode; align?: "left" | "right" | "center"; className?: string; sortable?: boolean; sortValue?: (row: any) => string | number }[];
+  columns: { key: string; label: string; render?: (row: any, index: number) => ReactNode; align?: "left" | "right" | "center"; className?: string; sortable?: boolean; sortValue?: (row: any) => string | number }[];
   rows: any[]; rowKey: (row: any) => string; onRowClick?: (row: any) => void; empty?: ReactNode;
   density?: "normal" | "compact";
 }) {
@@ -547,7 +547,7 @@ export function DataTable({
               </td>
             </tr>
           )}
-          {visible.map((row) => (
+          {visible.map((row, index) => (
             <tr
               key={rowKey(row)}
               tabIndex={onRowClick ? 0 : undefined}
@@ -557,7 +557,7 @@ export function DataTable({
             >
               {columns.map((c) => (
                 <td key={c.key} className={`px-3 py-2 align-middle ${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left"} ${c.className || ""}`}>
-                  {c.render ? c.render(row) : row[c.key]}
+                  {c.render ? c.render(row, index) : row[c.key]}
                 </td>
               ))}
             </tr>

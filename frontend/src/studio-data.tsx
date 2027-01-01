@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, ApiError, errorMessage } from "./api";
 
 /* ------------------------------------------------------------------ */
 /* Shared data: one source of truth for the shell header and Overview. */
@@ -84,6 +84,117 @@ export type RenderJob = {
   created_at?: string;
 };
 
+export type RunStage = {
+  key: string;
+  name: string;
+  status: string;
+  attempt?: number;
+  duration_ms?: number | null;
+  error?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  cost_usd?: number | null;
+};
+
+export type ProductionRun = {
+  id: string;
+  status: string;
+  workflow_name?: string | null;
+  workflow_id?: string | null;
+  workflow_version?: number | null;
+  content_id?: string | null;
+  content_title?: string | null;
+  project_id?: string | null;
+  project_name?: string | null;
+  trigger_type?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  duration_ms?: number | null;
+  error?: string | null;
+  cost_usd?: number | null;
+  stages?: RunStage[];
+  /** Which backend surface supplied the run. The production-runs endpoint is the documented one. */
+  source?: "production-runs" | "workflow-executions";
+};
+
+export type RunsPageData = { items: ProductionRun[]; source: NonNullable<ProductionRun["source"]> };
+
+function normalizeRun(raw: any, source: NonNullable<ProductionRun["source"]>): ProductionRun {
+  if (!raw) return raw;
+  const stages = (Array.isArray(raw.stages) ? raw.stages : []).map((s: any) => ({
+    key: s.key ?? s.stage_key ?? "",
+    name: s.name ?? s.stage_name ?? s.key ?? s.stage_key ?? "Step",
+    status: s.status ?? "pending",
+    attempt: s.attempt ?? 1,
+    duration_ms: s.duration_ms ?? null,
+    error: s.error ?? null,
+    started_at: s.started_at ?? null,
+    finished_at: s.finished_at ?? null,
+    cost_usd: s.cost_usd ?? s.cost ?? null,
+  }));
+  return {
+    id: String(raw.id),
+    status: raw.status ?? "unknown",
+    workflow_name: raw.workflow_name ?? raw.workflow?.name ?? null,
+    workflow_id: raw.workflow_id ?? raw.workflow?.id ?? null,
+    workflow_version: raw.workflow_version ?? raw.workflow?.version ?? null,
+    content_id: raw.content_id ?? null,
+    content_title: raw.content_title ?? raw.content?.title ?? null,
+    project_id: raw.project_id ?? raw.project?.id ?? null,
+    project_name: raw.project_name ?? raw.project?.name ?? null,
+    trigger_type: raw.trigger_type ?? null,
+    started_at: raw.started_at ?? null,
+    finished_at: raw.finished_at ?? null,
+    duration_ms: raw.duration_ms ?? null,
+    error: raw.error ?? null,
+    cost_usd: raw.cost_usd ?? raw.cost ?? null,
+    stages,
+    source,
+  };
+}
+
+async function fetchRuns(): Promise<RunsPageData> {
+  try {
+    const data = await api.get("/api/production/runs?limit=100");
+    const raw = Array.isArray(data) ? data : (data?.items ?? data?.runs ?? []);
+    return { items: raw.map((r: any) => normalizeRun(r, "production-runs")), source: "production-runs" };
+  } catch (e) {
+    // The dedicated production-runs endpoint is not implemented in every backend
+    // revision. Fall back to real workflow executions so the list is never empty
+    // because of a missing route, and label the source honestly.
+    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 405)) throw e;
+    const projects = await api.get("/api/projects");
+    const projectList = projects?.items ?? [];
+    const perProject = await Promise.all(
+      projectList.slice(0, 50).map(async (p: any) => {
+        try {
+          const w = await api.get(`/api/projects/${p.id}/workflow`);
+          return ((w?.recent_executions ?? []) as any[]).map((r) => normalizeRun(r, "workflow-executions"));
+        } catch {
+          return [];
+        }
+      }),
+    );
+    const seen = new Set<string>();
+    const items = perProject
+      .flat()
+      .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
+    return { items, source: "workflow-executions" };
+  }
+}
+
+async function fetchRun(id: string): Promise<ProductionRun> {
+  try {
+    const data = await api.get(`/api/production/runs/${id}`);
+    return normalizeRun(data?.run ?? data, "production-runs");
+  } catch (e) {
+    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 405)) throw e;
+    const data = await api.get(`/api/workflow-executions/${id}`);
+    const execution = data?.execution ?? data;
+    return normalizeRun({ ...execution, stages: data?.stages ?? execution?.stages }, "workflow-executions");
+  }
+}
+
 export type SocialAccount = {
   id: string;
   platform: string;
@@ -144,6 +255,40 @@ export function useRenderJobs() {
       const data = await api.get("/api/render-jobs?limit=200");
       return (Array.isArray(data) ? data : (data as any).items ?? []) as RenderJob[];
     },
+  });
+}
+
+export function useProductionRuns() {
+  return useQuery({
+    queryKey: ["studio", "production-runs"],
+    queryFn: fetchRuns,
+  });
+}
+
+export function useProductionRun(id: string | undefined) {
+  return useQuery({
+    queryKey: ["studio", "production-run", id],
+    queryFn: () => fetchRun(id!),
+    enabled: Boolean(id),
+  });
+}
+
+export function useContentTitles() {
+  return useQuery({
+    queryKey: ["studio", "content-titles"],
+    queryFn: async () => {
+      const data = await api.get("/api/content?page_size=100");
+      const items = data?.items ?? [];
+      return Object.fromEntries(items.map((c: any) => [c.id, c.title as string])) as Record<string, string>;
+    },
+  });
+}
+
+export function useContentCost(contentId: string | undefined) {
+  return useQuery({
+    queryKey: ["studio", "content-cost", contentId],
+    queryFn: async () => api.get(`/api/costs/content/${contentId}`),
+    enabled: Boolean(contentId),
   });
 }
 

@@ -19,6 +19,7 @@ from ..models import (
     Project,
     ProjectMember,
     ProjectSettings,
+    ProviderConnection,
     PublishingJob,
     User,
     VideoVersion,
@@ -481,9 +482,9 @@ def list_members(project_id: str, request: Request, user: User = Depends(current
     ).all()
     return {
         "items": [
-            {"user_id": str(m.user.id), "email": m.user.email, "display_name": m.user.display_name,
-             "global_role": m.user.global_role, "project_role": m.project_role}
-            for m, _ in rows
+            {"user_id": str(u.id), "email": u.email, "display_name": u.display_name,
+             "global_role": u.global_role, "project_role": m.project_role}
+            for m, u in rows
         ]
     }
 
@@ -547,7 +548,18 @@ def ai_config(project_id: str, request: Request, user: User = Depends(current_us
                 "id": str(c.id), "task": c.task, "model": c.model, "parameters": c.parameters,
                 "is_default": c.is_default, "fallback_model": c.fallback_model,
                 "connection": (
-                    {"id": str(c.provider_connection_id), "provider": _provider_name(db, c.provider_connection_id)}
+                    {
+                        "id": str(c.provider_connection_id),
+                        "provider": _provider_name(db, c.provider_connection_id),
+                        "base_url": (
+                            db.get(ProviderConnection, c.provider_connection_id).base_url
+                            if c.provider_connection_id else None
+                        ),
+                        "has_secret": bool(
+                            db.get(ProviderConnection, c.provider_connection_id).api_key_ciphertext
+                            if c.provider_connection_id else False
+                        ),
+                    }
                     if c.provider_connection_id else None
                 ),
             }

@@ -1,0 +1,712 @@
+{
+  "name": "Top 5 Review \u2014 n8n orchestrator",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -420,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pipeline-run",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "756260055277584593",
+      "webhookId": "pipeline-run"
+    },
+    {
+      "name": "Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "run_id",
+              "value": "={{ $json.body.run_id || $json.run_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "attempt",
+              "value": "={{ $json.body.attempt || 1 }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "content_id",
+              "value": "={{ $json.body.content_id || $json.content_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "project_id",
+              "value": "={{ $json.body.project_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "template_id",
+              "value": "={{ $json.body.template_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "template_version",
+              "value": "={{ $json.body.template_version || '1.0.0' }}",
+              "type": "string"
+            },
+            {
+              "id": "a6",
+              "name": "topic",
+              "value": "={{ $json.body.topic || 'Top 5' }}",
+              "type": "string"
+            },
+            {
+              "id": "a7",
+              "name": "assets",
+              "value": "={{ $json.body.assets || [] }}",
+              "type": "string"
+            },
+            {
+              "id": "a8",
+              "name": "callback_url",
+              "value": "={{ $json.body.callback_url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a9",
+              "name": "idempotency_key",
+              "value": "={{ $json.body.idempotency_key || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1531847089222260819"
+    },
+    {
+      "name": "Demo fast path",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        20,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeVersion": 2,
+            "conditions": [
+              {
+                "id": "c1",
+                "leftValue": "={{ $env.N8N_DEMO_FAST_PATH === 'true' }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                },
+                "singleValue": true
+              }
+            ]
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5216516202498531607"
+    },
+    {
+      "name": "Callback context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -200,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "run_id",
+              "value": "={{ $json.run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "attempt",
+              "value": "={{ $json.attempt }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "content_id",
+              "value": "={{ $json.content_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "template_id",
+              "value": "={{ $json.template_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "callback_url",
+              "value": "={{ $json.callback_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1793969262364078549"
+    },
+    {
+      "name": "Full analyze",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_ANALYZE__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "8288667577686954593"
+    },
+    {
+      "name": "Full research",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_RESEARCH__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "4236973282615462846"
+    },
+    {
+      "name": "Full script",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_SCRIPT__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "3351546321193308145"
+    },
+    {
+      "name": "Full assets",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_ASSETS__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "5870480447041190981"
+    },
+    {
+      "name": "Full storyboard",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_STORYBOARD__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "4804351423831217114"
+    },
+    {
+      "name": "Full tts",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        -200
+      ],
+      "parameters": {
+        "workflowId": "__SUB_TTS__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "4065200840379659186"
+    },
+    {
+      "name": "Render",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        120
+      ],
+      "parameters": {
+        "workflowId": "__SUB_RENDER__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "4442012893934797159"
+    },
+    {
+      "name": "QC",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        120
+      ],
+      "parameters": {
+        "workflowId": "__SUB_QC__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "3716358445283522911"
+    },
+    {
+      "name": "Approval",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        120
+      ],
+      "parameters": {
+        "workflowId": "__SUB_APPROVAL__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "2657723312266123159"
+    },
+    {
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        120
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "webhookId": "approval-resume",
+        "options": {}
+      },
+      "id": "3284189895019021324"
+    },
+    {
+      "name": "Publish",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        120
+      ],
+      "parameters": {
+        "workflowId": "__SUB_PUBLISH__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "688693008462097943"
+    },
+    {
+      "name": "QC passed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        680,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeVersion": 2,
+            "conditions": [
+              {
+                "id": "c1",
+                "leftValue": "={{ $json.ok === true }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                },
+                "singleValue": true
+              }
+            ]
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7325131200660909192"
+    },
+    {
+      "name": "Fail QC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        340
+      ],
+      "parameters": {
+        "jsCode": "\nconst url = $('Callback context').first().json.callback_url || '';\nreturn [{ json: {\n  event: 'run.failed',\n  step_key: 'qc',\n  run_id: $('Callback context').first().json.run_id,\n  attempt: $('Callback context').first().json.attempt,\n  status: 'failed',\n  callback_url: url,\n  payload: {\n    event: 'run.failed',\n    run_id: $('Callback context').first().json.run_id,\n    attempt: $('Callback context').first().json.attempt,\n    step_key: 'qc',\n    status: 'failed',\n    error: JSON.stringify($json.failures || ['QC failed']),\n  },\n} };\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5961422184633983729"
+    },
+    {
+      "name": "Terminal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        120
+      ],
+      "parameters": {
+        "jsCode": "\nconst base = $json.event || 'publish.requested';\nconst step = $json.step_key || (base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error');\nconst payload = { ...($json.payload || {}), event: base, run_id: $json.run_id, attempt: $json.attempt,\n  step_key: step, status: $json.status || (base === 'run.failed' ? 'failed' : 'blocked') };\nreturn [{ json: { event: base, payload, callback_url: $json.callback_url } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "8453497912162934051"
+    },
+    {
+      "name": "Callback",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        120
+      ],
+      "parameters": {
+        "workflowId": "__CALLBACK_HELPER__",
+        "workflowName": "",
+        "resolveFixedData": false,
+        "outputData": "first",
+        "options": {}
+      },
+      "id": "2177777198658944669"
+    },
+    {
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, run_id: $json.run_id, status: $json.status || 'awaiting_approval' }) }}",
+        "options": {}
+      },
+      "id": "6352101031407672175"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Callback context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Callback context": {
+      "main": [
+        [
+          {
+            "node": "Demo fast path",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Demo fast path": {
+      "main": [
+        [
+          {
+            "node": "Full analyze",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Full analyze": {
+      "main": [
+        [
+          {
+            "node": "Full research",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Full research": {
+      "main": [
+        [
+          {
+            "node": "Full script",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Full script": {
+      "main": [
+        [
+          {
+            "node": "Full assets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Full assets": {
+      "main": [
+        [
+          {
+            "node": "Full storyboard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Full storyboard": {
+      "main": [
+        [
+          {
+            "node": "Full tts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Full tts": {
+      "main": [
+        [
+          {
+            "node": "Render",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Render": {
+      "main": [
+        [
+          {
+            "node": "QC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "QC": {
+      "main": [
+        [
+          {
+            "node": "QC passed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "QC passed": {
+      "main": [
+        [
+          {
+            "node": "Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail QC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fail QC": {
+      "main": [
+        [
+          {
+            "node": "Terminal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Wait for approval": {
+      "main": [
+        [
+          {
+            "node": "Publish",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Publish": {
+      "main": [
+        [
+          {
+            "node": "Terminal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Terminal": {
+      "main": [
+        [
+          {
+            "node": "Callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Callback": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromOwner"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "1",
+  "id": "",
+  "isArchived": false
+}

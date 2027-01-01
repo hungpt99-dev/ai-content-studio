@@ -298,6 +298,7 @@ export function ProductionQueue() {
   const [execs, setExecs] = useState<any[]>([]);
   const [costs, setCosts] = useState<Record<string, any>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [q, setQ] = useState("");
@@ -307,6 +308,7 @@ export function ProductionQueue() {
 
   const load = async () => {
     setErr(null);
+    setLoading(true);
     try {
       const [p, j] = await Promise.all([api.get("/api/projects"), api.get("/api/render-jobs?limit=200")]);
       const projectList = p.items || [];
@@ -321,6 +323,7 @@ export function ProductionQueue() {
       ));
       setExecs(ex.flat().filter((e: any) => e && e.id));
     } catch (e) { setErr(errorMessage(e)); }
+    finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
 
@@ -354,6 +357,8 @@ export function ProductionQueue() {
 
   const failed = jobs.filter((j) => j.status === "failed").length;
   const running = jobs.filter((j) => ["queued", "running", "processing"].includes(j.status)).length;
+  const actualCost = Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.actual_usd || 0), 0);
+  const estimatedCost = Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.total_estimated_usd || 0), 0);
 
   return (
     <>
@@ -363,10 +368,10 @@ export function ProductionQueue() {
       {err && <ErrorState message={err} onRetry={load} />}
 
       <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard label="Render jobs" value={jobs.length} hint={`${failed} failed · ${running} active`} />
-        <MetricCard label="Workflow executions" value={execs.length} hint="Recent project workflows" />
-        <MetricCard label="Actual cost (visible)" value={`$${Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.actual_usd || 0), 0).toFixed(2)}`} hint="Sum of loaded content ledgers" tone="good" />
-        <MetricCard label="Estimated cost (visible)" value={`$${Object.values(costs).reduce((a: any, c: any) => a + Number(c?.totals?.total_estimated_usd || 0), 0).toFixed(2)}`} hint="Estimates, not charges" />
+        <MetricCard label="Render jobs" value={loading ? "—" : jobs.length} hint={loading ? "Loading jobs…" : `${failed} failed · ${running} active`} />
+        <MetricCard label="Workflow executions" value={loading ? "—" : execs.length} hint={loading ? "Loading executions…" : "Recent project workflows"} />
+        <MetricCard label="Actual cost (visible)" value={loading ? "—" : `$${actualCost.toFixed(2)}`} hint="Sum of loaded content ledgers" tone="good" />
+        <MetricCard label="Estimated cost (visible)" value={loading ? "—" : `$${estimatedCost.toFixed(2)}`} hint="Estimates, not charges" />
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-2">

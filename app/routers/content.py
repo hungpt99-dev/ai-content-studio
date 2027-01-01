@@ -21,6 +21,7 @@ from ..models import (
     PromptVersion,
     Project,
     ProjectMember,
+    StyleTemplate,
     Script,
     Storyboard,
     User,
@@ -48,6 +49,8 @@ class CreateContent(BaseModel):
     verdict: str | None = None
     cta: str | None = None
     scenes: list[dict[str, Any]] = []
+    template_id: str | None = None
+    template_version: str | None = None
     research: dict[str, Any] = {}
     assets: list[dict[str, Any]] = []
 
@@ -134,11 +137,13 @@ def _make_version(
     db: Session, content: ContentItem, *, user: User, script: dict[str, Any], storyboard: dict[str, Any],
     research: dict[str, Any] | None = None, assets: list[dict[str, Any]] | None = None,
     changed: list[str] | None = None,
+    template_id: str | None = None,
 ) -> ContentVersion:
     version = content.current_version + 1
     cv = ContentVersion(
         content_id=content.id, version=version, status="DRAFT", script=script, storyboard=storyboard,
         research=research or {}, assets=assets or [], created_by=user.id, changed_fields=changed or [],
+        template_id=uuid.UUID(template_id) if template_id else None,
     )
     db.add(cv)
     db.flush()
@@ -236,6 +241,19 @@ def list_content(
 @router.post("/content", status_code=201)
 def create_content(body: CreateContent, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     project = _project_for_user(db, user, body.project_id)
+    template_uuid = None
+    if body.template_id:
+        try:
+            template_uuid = uuid.UUID(body.template_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail={"code": "invalid_template_id"}) from None
+        template = db.get(StyleTemplate, template_uuid)
+        if template is None:
+            raise HTTPException(status_code=404, detail={"code": "template_not_found"})
+        if template.project_id and template.project_id != project.id:
+            raise HTTPException(status_code=400, detail={"code": "template_project_mismatch"})
+        if template.status == "retired":
+            raise HTTPException(status_code=409, detail={"code": "template_retired"})
     content = ContentItem(
         project_id=project.id, title=body.title.strip(), description=body.description, topic=body.topic,
         angle=body.angle, format=body.format, target_platform=body.target_platform,
@@ -251,11 +269,15 @@ def create_content(body: CreateContent, request: Request, user: User = Depends(c
     }
     storyboard = {"scenes": [{"id": s.get("id"), "visual": s.get("visual", "placeholder"), "notes": ""} for s in script["scenes"]]}
     cv = _make_version(db, content, user=user, script=script, storyboard=storyboard,
-                       research=body.research, assets=body.assets, changed=["created"])
+                       research=body.research, assets=body.assets, changed=["created"],
+                       template_id=body.template_id)
     audit(db, user, "content.create", "content_item", content.id, str(content.project_id),
-          {"title": content.title, "version": cv.version}, request)
+          {"title": content.title, "version": cv.version,
+           "template_id": str(template_uuid) if template_uuid else None}, request)
     db.commit()
-    return {"id": str(content.id), "current_version": cv.version, "status": content.status}
+    return {"id": str(content.id), "current_version": cv.version, "status": content.status,
+            "template_id": str(template_uuid) if template_uuid else None,
+            "template_version": body.template_version}
 
 
 @router.get("/content/{content_id}")

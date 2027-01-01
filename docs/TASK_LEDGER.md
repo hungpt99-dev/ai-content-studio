@@ -30,3 +30,24 @@ Rule: a task is complete only with code/diff, tests, evidence, and independent r
 | T-IMP-007 | Cost analytics endpoint, /api/docs aliases, API keys, rate limiting | Hermes | PARTIAL | gaps in report |
 | T-IMP-008 | Full e2e/security/performance matrix | Hermes | NOT_VERIFIED | not executed |
 | T-DEP-002 | Production ACME/real domain, External repair, reboot, clean build | Hermes | PENDING | deployment gaps |
+
+## Phase 1/3 additions (2026-12-31, branch `phase-1-5-n8n-studio`, uncommitted)
+
+| ID | Task | Owner | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| T-P1-01 | Production run ledger + HMAC callbacks + decision/retry/cancel | Hermes | IMPLEMENTED | `app/models_runs.py`, `app/services/n8n_runs.py`, `app/routers/production_runs.py`; `tests/test_production_runs_integration.py` passes end-to-end with signed callbacks, duplicate delivery no-op, render version creation, approval invalidation, terminal states. App imports with 25 routes. Integration needs a test DB and pytest; app container lacks pytest. |
+| T-P1-02 | 13-workflow n8n package + idempotent import | Hermes | IMPLEMENTED | `n8n/` (manifest, 13 JSONs, import/build, README); `pytest tests/n8n` → 5 passed (import idempotency, contract, orchestrator wiring, callback HMAC). Dry-run verified; live import/activation not run. |
+| T-P1-03 | Review queue/approval fixes (latest version, supersession, self-approval block, retry stage rows) | Hermes | IMPLEMENTED | `app/routers/review.py`, `app/routers/workflows.py`; integration/unit pass. Legacy live `/approvals` UI not re-browsed after the fix. |
+| T-P3-01 | Style-template analysis-only path (rea-video decompose, spec/shots/unknowns, persistence) | Hermes | IMPLEMENTED | `app/services/analysis.py`, `app/routers/style_templates.py`, additive models; 19 tests pass; real 80 s sample analyzed to 1 `code_render` shot, 140 OCR captions, 3 unknowns, degraded without VLM. Live UI not wired. |
+| T-P2-01 | Runs list/detail UI + Work/Create/System nav | Hermes (frontend subagent failed; partial changes) | IN_PROGRESS / VERIFIED (build only) | `frontend/src/runs.tsx`, `App.tsx`, `shell.tsx`, `studio-data.tsx`, `ui.tsx`, `libs.tsx`; `npm run build` passes. Browser/overflow/375 checks not completed; live app not redeployed. |
+| T-UI-002 | Style analysis panel on Templates page | Hermes | IMPLEMENTED (build only) | `frontend/src/libs.tsx` upload/URL → analyze → poll → detail; build passes. Live browser not run. |
+| T-GUIDE-001 | Agent guide for style templates/production runs/n8n | Hermes | IMPLEMENTED | `agent-guide/SKILL.md`, `api.md`, `workflows.md`, `errors.md`, `n8n/README.md`, `docs/N8N_PRODUCTION_RUNS.md`. |
+
+### Known gaps after Phase 1/3
+
+- `/api/costs/alerts` and `/api/projects/{id}/members` still return 500 in the legacy API.
+- The built-in renderer is a fixed Top 5 demo; no arbitrary script/template rendering.
+- No AI/TTS credentials in n8n; no real full-path or publishing execution.
+- Live n8n import/activation, deploy, and UI browser checks were not run (no approval/deploy).
+- `/api/production/runs` is not mounted in the deployed image yet; the running app still serves
+  the pre-change build/backend. Test against `/tmp/newcode`/disposable DB, not live.

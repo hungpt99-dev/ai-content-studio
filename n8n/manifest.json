@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "workflows": [
+    {
+      "file": "workflows/step-analyze.json",
+      "name": "step-analyze",
+      "version": "1.0.0",
+      "sha256": "7cc3c10ae2f1bcc51a5ccbbdf44d129b027837017ada5d8efa6f1a2d342aa233",
+      "body_sha256": "0fcbded788f6ed3a87c77a3d9278f3d42bca2bad5b13ccf11b613ecd97fc611e",
+      "active": false
+    },
+    {
+      "file": "workflows/step-research.json",
+      "name": "step-research",
+      "version": "1.0.0",
+      "sha256": "faa50a2420836bcf8f7eb7ab9db408ab9bfb069925015c2e61df531c206c4787",
+      "body_sha256": "888be02584bf3153d2adbf9684c0f7cf09880731f8e308ecbe097e277d65a837",
+      "active": false
+    },
+    {
+      "file": "workflows/step-script.json",
+      "name": "step-script",
+      "version": "1.0.0",
+      "sha256": "99095155203562e3be245e71e4e0639c4cef8703e03719ec4d3f90ab17c88980",
+      "body_sha256": "31acfbb4008d30bd700412792601fc4ae2c4b531b0bf5a9a4dbe1981f0340a3e",
+      "active": false
+    },
+    {
+      "file": "workflows/step-assets.json",
+      "name": "step-assets",
+      "version": "1.0.0",
+      "sha256": "8e38734101bda08abf43a8286a0e6f4fcbc5eb02bef64403f16c7105cdd6d5ad",
+      "body_sha256": "bf93e9335ad693562cd606aa935f6ad8e75174b5b6fa03998f95b35bba7e52ae",
+      "active": false
+    },
+    {
+      "file": "workflows/step-storyboard.json",
+      "name": "step-storyboard",
+      "version": "1.0.0",
+      "sha256": "52798d0841dbc4825a3c3ba3836315d74328625db2d56dd6613c56aaa0b62b72",
+      "body_sha256": "9526ed5cb1f55339d1f6f3d9df235b0e1020bcafba1da36f1a393bb1435acd11",
+      "active": false
+    },
+    {
+      "file": "workflows/step-tts.json",
+      "name": "step-tts",
+      "version": "1.0.0",
+      "sha256": "754a5aa1729a82c299b15e7bc7bee171d9f645614c6c10febce91faa10036d8a",
+      "body_sha256": "4a8ed22e8350512c87ce0332221e36a59e4b0558a2eb8793d4d541b012ccc75b",
+      "active": false
+    },
+    {
+      "file": "workflows/step-render.json",
+      "name": "step-render",
+      "version": "1.0.0",
+      "sha256": "dac73dcf0ea9e9ac8283f5d72179105e2eed7b8e844eea9c7207fe10cbac0065",
+      "body_sha256": "225b96c857023deec606b03d9c94fcb2cbae5740fdc9adfc8788639aebff6076",
+      "active": false
+    },
+    {
+      "file": "workflows/step-qc.json",
+      "name": "step-qc",
+      "version": "1.0.0",
+      "sha256": "1337891ee5ec6c39c9b4d023dc062c007edf74de068230b96cb6fdc9a7cd6bd8",
+      "body_sha256": "449222df6ef20cff546f74cd07c19d6a283ad9004ab560f7d9ab0702953bfe08",
+      "active": false
+    },
+    {
+      "file": "workflows/step-approval.json",
+      "name": "step-approval",
+      "version": "1.0.0",
+      "sha256": "5ebadd629d1aed99d926b46de6562b2e5374176c2650b57b9c94a2043338d380",
+      "body_sha256": "2ffd78f9784cff86b96a5960c2e872c610788e4d382c7b63e7d232f1e8b66538",
+      "active": false
+    },
+    {
+      "file": "workflows/step-publish.json",
+      "name": "step-publish",
+      "version": "1.0.0",
+      "sha256": "f1ad061f11b39715c424f2bd6e069445236c2589e98b8686617b51f6fa2eaa28",
+      "body_sha256": "fcfba48f7411ccfcbdd40f2453fee3d98e88551c0de0e56d1a3856c3afcad80b",
+      "active": false
+    },
+    {
+      "file": "workflows/callback.json",
+      "name": "callback-signer",
+      "version": "1.0.0",
+      "sha256": "2932cd8b09b56aa6d21c872657090160b0765e521b6ea681838292361f7b430b",
+      "body_sha256": "a0c04286513bf3a879c71f2e037299716eb0410f05d89f7d6e16b04bf5f23370",
+      "active": false
+    },
+    {
+      "file": "workflows/orchestrator.json",
+      "name": "Top 5 Review \u2014 n8n orchestrator",
+      "version": "1.0.0",
+      "sha256": "61ff96950b9330b03553ad81e4f48b5e2d295e511842e3afbed248d60f0d8a66",
+      "body_sha256": "441971af7fa34568f53637a0be3e6c7f0fef523b26b1ee6c826acf7ed7bcc4a9",
+      "active": false
+    },
+    {
+      "file": "workflows/error.json",
+      "name": "00 Error \u2014 Top 5 runs",
+      "version": "1.0.0",
+      "sha256": "132cbe087671d0c0d27c48158dda369cf693c7b21b7b270b83070e7cb05c4b24",
+      "body_sha256": "6367cb136ec5730bf2b029721e26cabb75ba78e8242405fa86294ee4fd3ae2a0",
+      "active": false
+    }
+  ]
+}

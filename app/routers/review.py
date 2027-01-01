@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update, and_
 from sqlalchemy.orm import Session
 
 from ..config import SECRET_KEY
@@ -27,6 +27,7 @@ from ..models import (
     ReviewComment,
     User,
     VideoVersion,
+    utcnow,
 )
 
 router = APIRouter(prefix="/api", tags=["review"])
@@ -117,6 +118,15 @@ def review_queue(
 
     stmt = select(VideoVersion, ContentItem, Project).join(ContentItem, ContentItem.id == VideoVersion.content_id)\
         .join(Project, Project.id == ContentItem.project_id)
+    latest = (
+        select(VideoVersion.content_id, func.max(VideoVersion.version).label("version"))
+        .group_by(VideoVersion.content_id)
+        .subquery("latest_video_version")
+    )
+    stmt = stmt.join(
+        latest,
+        and_(VideoVersion.content_id == latest.c.content_id, VideoVersion.version == latest.c.version),
+    )
     if project_id:
         try:
             project, _ = require_project_role(db, user, project_id, "reviewer")
@@ -134,7 +144,7 @@ def review_queue(
         stmt = stmt.where(VideoVersion.status == status)
     else:
         stmt = stmt.where(VideoVersion.status == "ready")
-    total = db.scalar(select(func.count()).select_from(VideoVersion)) or 0
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.execute(stmt.order_by(VideoVersion.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()
     token = _signed_token("queue")  # placeholder replaced per item below
     items = []
@@ -231,8 +241,16 @@ def decide(video_id: str, body: DecisionIn, request: Request, user: User = Depen
     video, content, project = _video(db, video_id, user, "reviewer")
     if body.decision not in DECISIONS:
         raise HTTPException(status_code=400, detail={"code": "invalid_decision"})
-    if body.confirm_version and body.confirm_version != video.version:
+    if body.confirm_version is not None and str(body.confirm_version) != str(video.version):
         raise HTTPException(status_code=409, detail={"code": "version_conflict", "message": "The video changed since it was reviewed."})
+    if content.created_by == user.id:
+        raise HTTPException(status_code=403, detail={"code": "self_approval_not_allowed", "message": "The author cannot approve their own video."})
+    # One active decision per video version: supersede any older active row first.
+    db.execute(
+        update(ApprovalRecord)
+        .where(ApprovalRecord.video_version_id == video.id, ApprovalRecord.invalidated_at.is_(None))
+        .values(invalidated_at=utcnow(), invalidation_reason="superseded by new decision")
+    )
     record = ApprovalRecord(
         content_id=content.id, video_version_id=video.id, requested_by=user.id, decided_by=user.id,
         decision=body.decision, notes=body.notes,

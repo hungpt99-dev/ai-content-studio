@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, BarChart3, CheckCircle2, ChevronRight, FileText, FolderKanban, Image as ImageIcon,
-  LayoutDashboard, LayoutTemplate, ListTodo, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen,
-  Plus, RefreshCw, Settings as SettingsIcon, Share2, Sparkles, Sun, TestTube, Workflow,
+  AlertTriangle, BarChart3, CheckCircle2, ChevronRight, Activity, FileText, FolderKanban, Image as ImageIcon,
+  LayoutDashboard, LayoutTemplate, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen,
+  Plus, RefreshCw, Settings as SettingsIcon, Share2, Sparkles, Sun, Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "./auth";
@@ -27,27 +27,25 @@ const NAV_GROUPS: { label: string; items: { to: string; label: string; icon: Luc
     label: "Work",
     items: [
       { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-      { to: "/projects", label: "Projects", icon: FolderKanban },
       { to: "/content", label: "Content", icon: FileText },
-      { to: "/production", label: "Queue", icon: ListTodo },
+      { to: "/runs", label: "Runs", icon: Activity },
       { to: "/approvals", label: "Approvals", icon: CheckCircle2 },
     ],
   },
   {
     label: "Create",
     items: [
-      { to: "/test-studio", label: "Test Studio", icon: TestTube },
-      { to: "/workflows", label: "Workflows", icon: Workflow },
-      { to: "/prompts", label: "Prompts", icon: Sparkles },
       { to: "/templates", label: "Templates", icon: LayoutTemplate },
       { to: "/media", label: "Media", icon: ImageIcon },
+      { to: "/projects", label: "Projects", icon: FolderKanban },
     ],
   },
   {
-    label: "Manage",
+    label: "System",
     items: [
-      { to: "/analytics", label: "Analytics", icon: BarChart3 },
+      { to: "/workflows", label: "Workflows", icon: Workflow },
       { to: "/social", label: "Social accounts", icon: Share2 },
+      { to: "/analytics", label: "Analytics", icon: BarChart3 },
       { to: "/settings", label: "Settings", icon: SettingsIcon },
     ],
   },
@@ -111,7 +109,17 @@ export function Layout({ children }: { children: ReactNode }) {
     await logout().then(() => navigate("/login"));
   };
 
-  const badgeFor = (to: string) => (to === "/approvals" ? queueTotal : to === "/production" ? runningJobs + failedJobRuns + failedProjectJobs : 0);
+  // Never render a count (especially 0) before the query that owns it has
+  // settled; return null so the badge simply is not shown while loading.
+  const badgeFor = (to: string) => {
+    if (queue.isLoading || jobs.isLoading) return null;
+    if (to === "/approvals") return queueTotal > 0 ? queueTotal : null;
+    if (to === "/production") {
+      const n = runningJobs + failedJobRuns + failedProjectJobs;
+      return n > 0 ? n : null;
+    }
+    return null;
+  };
 
   return (
     <div className="min-h-screen bg-surface text-text">
@@ -751,14 +759,21 @@ export function Projects() {
   const [items, setItems] = useState<Project[]>([]);
   const [costs, setCosts] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);
   const [form, setForm] = useState({ name: "", slug: "", description: "", category: "", language: "en", topics: "", content_pillars: "", tone_of_voice: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const load = () => {
-    api.get("/api/projects").then((d) => setItems(d.items || [])).catch((e) => setErr(errorMessage(e)));
-    api.get("/api/costs/analytics").then(setCosts).catch(() => {});
+    setErr(null);
+    let pending = 2;
+    const settle = () => {
+      pending -= 1;
+      if (pending <= 0) setLoading(false);
+    };
+    api.get("/api/projects").then((d) => setItems(d.items || [])).catch((e) => setErr(errorMessage(e))).finally(settle);
+    api.get("/api/costs/analytics").then(setCosts).catch(() => {}).finally(settle);
   };
   useEffect(() => { load(); }, []);
 
@@ -807,10 +822,10 @@ export function Projects() {
       {err && <ErrorState message={err} onRetry={load} />}
 
       <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Projects" value={items.length} />
-        <StatCard label="Content" value={totalContent} />
-        <StatCard label="Awaiting review" value={review} tone={review ? "warn" : "default"} />
-        <StatCard label="Published" value={published} tone="good" />
+        <StatCard label="Projects" value={loading ? "—" : items.length} />
+        <StatCard label="Content" value={loading ? "—" : totalContent} />
+        <StatCard label="Awaiting review" value={loading ? "—" : review} tone={!loading && review ? "warn" : "default"} />
+        <StatCard label="Published" value={loading ? "—" : published} tone="good" />
       </div>
 
       <Panel variant="bordered" className="overflow-hidden">
@@ -819,6 +834,9 @@ export function Projects() {
           <span className="text-xs text-text-muted">Cost is actual spend plus labelled estimates from the append-only ledger.</span>
         </div>
         <div className="overflow-x-auto">
+          {loading ? (
+            <div className="p-4"><LoadingState label="Loading projects" rows={4} /></div>
+          ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-muted text-left text-xs font-medium uppercase tracking-wide text-text-muted">
@@ -861,6 +879,7 @@ export function Projects() {
               })}
             </tbody>
           </table>
+          )}
         </div>
       </Panel>
 

@@ -149,3 +149,27 @@ approved one; and `POST /api/projects/{id}/workflow` with an existing template k
 unique violation instead of returning 409.
 
 No changes were made to the application repository, and nothing was deployed or pushed.
+
+## Phase 1/3 additions (production runs + style templates)
+
+New backend paths and tests, verified separately from the legacy recipes above:
+
+- `GET /api/style-templates` and `POST /api/style-templates/analyses` analysis-only
+  (`rea-video decompose`, no plan/remake/generate). 19 tests pass, including real-sample
+  analysis (1 `code_render` shot, 140 OCR captions, 3 explicit unknowns, degraded without
+  VLM) and unavailable states when rea-video/ffprobe/models are missing.
+- `POST /api/production/runs` / `GET .../{id}` / `/decision` / `/retry` / `/cancel` plus the
+  HMAC callback `/api/n8n/callbacks/{token}`. An end-to-end integration test passes: create
+  run, signed callbacks for analyze/render/approval/publish, duplicate delivery no-op, step
+  ledger, video creation, approval invalidation, and terminal `awaiting_approval`/`blocked`
+  states.
+- `pytest tests/n8n` → 5 passed: idempotent import, 13-workflow contract, orchestrator
+  wiring, and callback HMAC/replay/tamper.
+- The review queue fix returns only the latest video per content; decisions invalidate prior
+  approvals for the same version; self-approval is blocked; `retry-failed` creates fresh
+  stage rows.
+
+The old seven recipes remain valid for the legacy `/api/workflows` executor. The new
+production path is `/api/production/runs`; use it when n8n owns the run. The n8n package is
+imported as inactive and is not activated/deployed. No UI or live n8n activation was run in
+this session.
