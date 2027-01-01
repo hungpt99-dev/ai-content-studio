@@ -1092,7 +1092,7 @@ export function Settings() {
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
         <StatCard label="Database schema" value={status?.database || "—"} />
         <StatCard label="n8n executions (recent)" value={status?.n8n?.recent_executions ?? "—"} />
-        <StatCard label="Renderer" value={status?.renderer?.status || "—"} />
+        <StatCard label="Renderer" value={status?.renderer?.configured ? "reachable" : "—"} />
       </div>
 
       <div className="mb-3 grid gap-3 lg:grid-cols-2">
