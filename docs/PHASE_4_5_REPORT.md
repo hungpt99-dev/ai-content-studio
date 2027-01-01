@@ -70,7 +70,7 @@ Date: 2027-01-01
   faked. Asset placeholders are used when a template has no explicit asset.
 - `/api/production/runs` is empty on the live VPS; the run detail UI was verified with
   a temporary failed run, which was removed.
-- The live admin password was reset to a temporary value (`Admin-2027-Studio!`) for
-  verification. Rotate it now.
+- The live admin password was reset to a temporary value for verification. Rotate it
+  now.
 - `/api/system/status` renderer mapping was fixed; the status cards were verified
   after a page reload.
