@@ -10,7 +10,7 @@
         0
       ],
       "parameters": {},
-      "id": "4936414084016676977"
+      "id": "489854218191749886"
     },
     {
       "name": "Record failure",
@@ -24,7 +24,7 @@
         "jsCode": "\nreturn [{ json: {\n  event: 'run.failed',\n  run_id: $json.run_id || $json.execution?.workflowData?.[0]?.run_id || '',\n  attempt: 1,\n  step_key: 'error',\n  status: 'failed',\n  error: $json.error?.message || 'Workflow error',\n  callback_url: $json.callback_url || '',\n}}];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "6649543536775802550"
+      "id": "4706649559651819332"
     },
     {
       "name": "Callback",
@@ -41,7 +41,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "787249947453215383"
+      "id": "2177777198658944669"
     }
   ],
   "connections": {

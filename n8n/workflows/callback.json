@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Sign",
@@ -24,7 +24,7 @@
         "jsCode": "\nconst crypto = require('crypto');\nconst secret = $env.N8N_CALLBACK_SECRET || '';\nconst token = $env.N8N_WEBHOOK_SECRET || '';\nconst body = JSON.stringify($json.payload || {});\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\nreturn [{ json: {\n  body,\n  headers: {\n    'X-Studio-Token': token,\n    'X-N8N-Timestamp': ts,\n    'X-N8N-Signature': signature,\n    'Content-Type': 'application/json',\n  },\n}}];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "8815322983770590526"
+      "id": "1382975708263291331"
     },
     {
       "name": "POST callback",
@@ -64,7 +64,7 @@
           ]
         }
       },
-      "id": "794434753609096095"
+      "id": "8666660345796810290"
     }
   ],
   "connections": {

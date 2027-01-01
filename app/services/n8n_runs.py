@@ -224,6 +224,29 @@ def _register_video(db: Session, run: ProductionRun, content: ContentItem, outpu
     return video
 
 
+def _apply_content_outputs(db: Session, run: ProductionRun, step_key: str, output: dict[str, Any]) -> None:
+    """Persist script/storyboard/assets outputs onto the current content version."""
+    if step_key not in {"script", "storyboard", "assets"}:
+        return
+    content = db.get(ContentItem, run.content_id)
+    if content is None:
+        return
+    cv = _ensure_content_version(db, content)
+    changed = list(cv.changed_fields or [])
+    if step_key == "script" and isinstance(output.get("script"), dict):
+        cv.script = output["script"]
+        changed.append("script")
+    if step_key == "storyboard" and isinstance(output.get("storyboard"), dict):
+        cv.storyboard = output["storyboard"]
+        changed.append("storyboard")
+    if step_key == "assets" and isinstance(output.get("assets"), list):
+        cv.assets = output["assets"]
+        changed.append("assets")
+    if changed:
+        cv.changed_fields = changed
+        db.flush()
+
+
 def _process_step(db: Session, run: ProductionRun, payload: dict[str, Any]) -> None:
     step_key = payload.get("step_key") or payload.get("step")
     if not step_key:
@@ -237,6 +260,8 @@ def _process_step(db: Session, run: ProductionRun, payload: dict[str, Any]) -> N
                          step_name=payload.get("step_name"), step_type=payload.get("step_type"), attempt=attempt)
     row.input_data = payload.get("input") if isinstance(payload.get("input"), dict) else row.input_data or {}
     row.output_data = output or row.output_data or {}
+    if status in ("completed", "succeeded"):
+        _apply_content_outputs(db, run, str(step_key), output)
     if status in ("started", "running"):
         row.status = "running"
         row.started_at = row.started_at or _utcnow()
@@ -405,6 +430,7 @@ def create_run(*, db: Session, project: Project, content: ContentItem, user: Use
 
     payload = {
         "run_id": str(run.id), "attempt": run.attempt, "content_id": str(content.id),
+        "project_id": str(project.id),
         "template_id": str(run.template_id) if run.template_id else None,
         "template_version": run.template_version, "topic": topic, "assets": assets or [],
         "idempotency_key": run.idempotency_key, "callback_url": callback_url or "",

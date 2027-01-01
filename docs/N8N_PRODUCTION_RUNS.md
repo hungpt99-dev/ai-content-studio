@@ -76,12 +76,15 @@ webhook; it does not require live n8n or n8n credentials.
 
 ## n8n package
 
-`n8n/` contains the 13-workflow Top 5 demo package (orchestrator, 10 step subworkflows,
+`n8n/` contains the 13-workflow package (orchestrator, 10 step subworkflows,
 callback signer, error workflow), `manifest.json`, `import.py`, and `README.md`. The import
 is dependency-first, resolves sub-workflow placeholders, refuses unresolved placeholders, and
 is idempotent (second run: `0 workflow(s)`). It imports workflows inactive and never activates
 them. `tests/n8n` covers import idempotency, the 13-workflow contract, orchestrator wiring,
 and callback HMAC/replay/tamper: **5 passed**.
 
-The package uses the built-in Top 5 renderer (fixed demo); full-path AI/TTS credentials and
-publishing are not enabled. Live n8n import/activation was not run in this session.
+The full path is default: script uses the project AI config and the n8n `AI Gateway`
+credential, assets are explicit template placeholders, storyboard maps script to template
+shots, TTS reports `no_tts_engine` (silent bed), render calls `/render-script`, and QC fails
+the run via `run.failed` rather than continuing. Publishing remains disabled. Live n8n
+import/activation was not run in this session.

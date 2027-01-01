@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Fetch spec",
@@ -28,7 +28,7 @@
           "timeout": 30000
         }
       },
-      "id": "6794657166872838484"
+      "id": "3500344473659556269"
     },
     {
       "name": "Fetch shots",
@@ -46,7 +46,7 @@
           "timeout": 30000
         }
       },
-      "id": "1518940614515382949"
+      "id": "7256296912520289770"
     },
     {
       "name": "Return",
@@ -57,10 +57,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst t = $json.template_id || $json.templateId || null;\nif (!t) return [{ json: { ok: false, error_code: 'template_required', message: 'A style template id is required for analysis.' } }];\nconst spec = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/spec` });\nconst shots = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/shots` });\nreturn [{ json: { ok: true, template_id: t, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];\n",
+        "jsCode": "\nconst t = $json.template_id || $json.templateId || null;\nif (!t) return [{ json: { ok: false, error_code: 'template_required', message: 'A style template id is required for analysis.' } }];\nconst spec = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/spec` });\nconst shots = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/shots` });\nreturn [{ json: { ok: true, template_id: t, content_id: $json.content_id, project_id: $json.project_id, callback_url: $json.callback_url, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "1172066303302596589"
+      "id": "5664223643777277774"
     }
   ],
   "connections": {

@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Return",
@@ -24,7 +24,7 @@
         "jsCode": "\nconst payload = {\n  event: 'approval.requested',\n  run_id: $json.run_id,\n  attempt: $json.attempt,\n  step_key: 'approval',\n  order_index: 8,\n  status: 'waiting',\n  step_name: 'Approval',\n  output: { template_id: $json.template_id, content_id: $json.content_id },\n};\nreturn [{ json: { event: 'approval.requested', payload, callback_url: $json.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "1172066303302596589"
+      "id": "5664223643777277774"
     }
   ],
   "connections": {

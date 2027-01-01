@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Render",
@@ -22,7 +22,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://100.97.201.97:8788/render",
+        "url": "http://100.97.201.97:8788/render-script",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "httpHeaderAuth": {
@@ -30,12 +30,12 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic }) }}",
+        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, script: $json.script, storyboard: $json.storyboard, assets: $json.assets, audio_path: $json.audio_path || null, width: 1080, height: 1920, fps: 30 }) }}",
         "options": {
           "timeout": 900000
         }
       },
-      "id": "709440187093821082"
+      "id": "2909534571105762772"
     },
     {
       "name": "Return",
@@ -46,10 +46,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nreturn [{ json: { ok: true, render_output: $json.render_output || {} } }];\n",
+        "jsCode": "\nconst out = $json.render_output || $json || {};\nreturn [{ json: { ok: out.ok !== false, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "1172066303302596589"
+      "id": "5664223643777277774"
     }
   ],
   "connections": {

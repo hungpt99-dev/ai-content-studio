@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Return",
@@ -21,10 +21,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst out = $json.render_output || {};\nconst failures = [];\nif (!out.video_path) failures.push('missing video_path');\nif (out.qc_pass === false) failures.push('renderer qc_pass=false');\nreturn [{ json: { ok: failures.length === 0, failures, render_output: out } }];\n",
+        "jsCode": "\nconst out = $json.render_output || {};\nconst failures = [];\nif (!out.video_path) failures.push('missing video_path');\nif (out.qc_pass === false) failures.push('renderer qc_pass=false');\nreturn [{ json: { ok: failures.length === 0, failures, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "1172066303302596589"
+      "id": "5664223643777277774"
     }
   ],
   "connections": {

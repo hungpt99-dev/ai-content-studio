@@ -3,28 +3,45 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
-      "name": "Return",
+      "name": "Fetch spec",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "3500344473659556269"
+    },
+    {
+      "name": "Build storyboard",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        0
+        440,
+        -100
       ],
       "parameters": {
-        "jsCode": "\nconst script = $json.script || {};\nreturn [{ json: { ok: true, shots: (script.shots || []).map((s, i) => ({ index: i, ...s })), notes: [] } }];\n",
-        "mode": "runOnceForAllItems"
+        "jsCode": "\nconst script = $json.script || {};\nconst spec = $json.spec || {};\nconst shots = spec.shots || [];\nconst scenes = (script.scenes || []).map((s, i) => ({\n  id: s.id || `s${i + 1}`,\n  start: Number(s.start) || 0,\n  dur: Number(s.dur) || 8,\n  narration: s.narration || \"\",\n  subtitle: s.subtitle || \"\",\n  title: s.title || s.subtitle || `Shot ${i + 1}`,\n  visual: s.visual || shots[i]?.method || \"template\",\n  bullets: s.bullets || [],\n  settings: shots[i]?.settings || {},\n}));\nreturn [{ json: { ok: true, storyboard: { scenes, notes: [] },\n  script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];\n"
       },
-      "id": "1172066303302596589"
+      "id": "6238889108306659869"
     }
   ],
   "connections": {
@@ -32,7 +49,18 @@
       "main": [
         [
           {
-            "node": "Return",
+            "node": "Fetch spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch spec": {
+      "main": [
+        [
+          {
+            "node": "Build storyboard",
             "type": "main",
             "index": 0
           }

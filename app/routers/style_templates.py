@@ -14,11 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import SessionLocal, get_db
-from ..deps import current_user
+from ..deps import audit, current_user
 from ..models import (
     StyleAnalysis,
     StyleShot,
@@ -43,6 +44,36 @@ from ..services.analysis import (
 log = logging.getLogger("studio.style_templates")
 
 router = APIRouter(prefix="/api", tags=["style-templates"])
+
+
+class StyleTemplateCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    description: str | None = None
+    project_id: str | None = None
+    spec: dict[str, Any] | None = None
+    analysis_id: str | None = None
+    shots: list[dict[str, Any]] | None = None
+    unknowns: list[dict[str, Any]] | None = None
+    source_sha256: str | None = None
+    source_filename: str | None = None
+    source_url: str | None = None
+    source_duration_seconds: float | None = None
+    source_width: int | None = None
+    source_height: int | None = None
+
+
+class StyleTemplateVersionIn(BaseModel):
+    spec: dict[str, Any]
+    analysis_id: str | None = None
+    shots: list[dict[str, Any]] | None = None
+    unknowns: list[dict[str, Any]] | None = None
+
+
+class StyleTemplateUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = None
+    status: str | None = None  # draft|active|retired
+    project_id: str | None = None
 
 _OPTION_FIELDS = (
     "vlm",
@@ -505,6 +536,283 @@ def get_analysis_spec(analysis_id: str, user: User = Depends(current_user), db: 
             detail={"code": "analysis_not_ready", "status": row.status, "error_code": row.error_code},
         )
     return {"analysis_id": str(row.id), "template_id": str(row.template_id) if row.template_id else None, "spec": row.result}
+
+
+def _next_template_version(current: str) -> str:
+    parts = current.split(".")
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        parts[-1] = str(int(parts[-1]) + 1)
+        return ".".join(parts)
+    return f"{current}.1" if current else "1.0.0"
+
+
+def _copy_style_rows(
+    db: Session,
+    *,
+    analysis_id: str | None,
+    template_id: uuid.UUID,
+    version_id: uuid.UUID,
+    shots: list[dict[str, Any]] | None,
+    unknowns: list[dict[str, Any]] | None,
+) -> None:
+    """Copy analysis shots/unknowns onto a template/version, or reuse the prior version."""
+    if shots is None and analysis_id:
+        source = db.scalars(select(StyleShot).where(StyleShot.analysis_id == uuid.UUID(analysis_id)).order_by(StyleShot.index)).all()
+        for row in source:
+            db.add(StyleShot(
+                analysis_id=uuid.UUID(analysis_id), template_id=template_id,
+                template_version_id=version_id, index=row.index, label=row.label,
+                method=row.method, confidence=row.confidence, start_seconds=row.start_seconds,
+                end_seconds=row.end_seconds, duration_seconds=row.duration_seconds,
+                settings=row.settings, captions=row.captions, prompts=row.prompts,
+                required_inputs=row.required_inputs, constraints=row.constraints,
+                unknowns=row.unknowns,
+            ))
+    elif shots is not None:
+        for index, item in enumerate(shots):
+            db.add(StyleShot(
+                analysis_id=uuid.UUID(analysis_id) if analysis_id else None,
+                template_id=template_id, template_version_id=version_id,
+                index=int(item.get("index", index)), label=item.get("label"),
+                method=item.get("method"), confidence=item.get("confidence"),
+                start_seconds=item.get("start_seconds"), end_seconds=item.get("end_seconds"),
+                duration_seconds=item.get("duration_seconds"), settings=item.get("settings") or {},
+                captions=item.get("captions") or [], prompts=item.get("prompts") or {},
+                required_inputs=item.get("required_inputs") or [],
+                constraints=item.get("constraints") or [], unknowns=item.get("unknowns") or [],
+            ))
+
+    if unknowns is None and analysis_id:
+        source = db.scalars(
+            select(StyleUnknown).where(StyleUnknown.analysis_id == uuid.UUID(analysis_id)).order_by(StyleUnknown.created_at)
+        ).all()
+        for row in source:
+            db.add(StyleUnknown(
+                analysis_id=uuid.UUID(analysis_id), template_id=template_id,
+                template_version_id=version_id, code=row.code, category=row.category,
+                severity=row.severity, question=row.question, evidence=row.evidence,
+                status=row.status,
+            ))
+    elif unknowns is not None:
+        for index, item in enumerate(unknowns):
+            db.add(StyleUnknown(
+                analysis_id=uuid.UUID(analysis_id) if analysis_id else None,
+                template_id=template_id, template_version_id=version_id,
+                code=str(item.get("code") or f"unknown_{index}"), category=item.get("category") or "other",
+                severity=item.get("severity") or "medium", question=item.get("question") or "Unknown",
+                evidence=item.get("evidence") or {}, status=item.get("status") or "open",
+            ))
+
+
+def _template_detail(db: Session, template: StyleTemplate) -> dict[str, Any]:
+    version = db.scalar(
+        select(StyleTemplateVersion).where(StyleTemplateVersion.template_id == template.id)
+        .order_by(StyleTemplateVersion.created_at.desc()).limit(1)
+    )
+    shots = db.scalars(
+        select(StyleShot).where(StyleShot.template_id == template.id)
+        .order_by(StyleShot.index)
+    ).all()
+    unknowns = db.scalars(
+        select(StyleUnknown).where(StyleUnknown.template_id == template.id)
+        .order_by(StyleUnknown.created_at)
+    ).all()
+    return {
+        "template": {
+            "id": str(template.id), "name": template.name, "description": template.description,
+            "kind": template.kind, "status": template.status,
+            "current_version": template.current_version,
+            "project_id": str(template.project_id) if template.project_id else None,
+            "source_sha256": template.source_sha256, "source_filename": template.source_filename,
+            "source_url": template.source_url,
+            "source_duration_seconds": template.source_duration_seconds,
+            "source_width": template.source_width, "source_height": template.source_height,
+            "created_by": str(template.created_by) if template.created_by else None,
+            "created_at": template.created_at.isoformat() if template.created_at else None,
+            "updated_at": template.updated_at.isoformat() if template.updated_at else None,
+        },
+        "version": {
+            "id": str(version.id) if version else None,
+            "version": version.version if version else None,
+            "status": version.status if version else None,
+            "analysis_id": str(version.analysis_id) if version and version.analysis_id else None,
+            "created_at": version.created_at.isoformat() if version and version.created_at else None,
+        },
+        "spec": version.spec if version else None,
+        "shot_count": len(shots),
+        "unknown_count": len(unknowns),
+    }
+
+
+@router.post("/style-templates", status_code=201)
+def create_style_template(
+    body: StyleTemplateCreate,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a style template/version from an edited spec or a finished analysis."""
+    project_uuid = None
+    if body.project_id:
+        try:
+            project_uuid = uuid.UUID(body.project_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail={"code": "invalid_project_id"}) from None
+        from ..deps import require_project_role
+
+        try:
+            require_project_role(db, user, project_uuid, "editor")
+        except LookupError:
+            raise HTTPException(status_code=404, detail={"code": "project_not_found"}) from None
+        except PermissionError:
+            raise HTTPException(status_code=403, detail={"code": "project_access_denied"}) from None
+
+    if body.spec.get("schema") != "ai-studio.style_template.v1":
+        raise HTTPException(status_code=422, detail={"code": "invalid_spec", "expected": "ai-studio.style_template.v1"})
+
+    analysis_id = uuid.UUID(body.analysis_id) if body.analysis_id else None
+    analysis = None
+    if body.spec is None:
+        if analysis_id is None:
+            raise HTTPException(status_code=422, detail={"code": "spec_required"})
+        analysis = _get_analysis(db, str(analysis_id), user)
+        if analysis.status != "succeeded" or not analysis.result:
+            raise HTTPException(status_code=409, detail={"code": "analysis_not_ready", "status": analysis.status})
+        if analysis.template_id:
+            return _template_detail(db, _get_template(db, str(analysis.template_id), user))
+        body.spec = analysis.result
+    elif analysis_id is not None:
+        analysis = _get_analysis(db, str(analysis_id), user)
+        if analysis.status != "succeeded" or not analysis.result:
+            raise HTTPException(status_code=409, detail={"code": "analysis_not_ready", "status": analysis.status})
+
+    template = StyleTemplate(
+        org_id=user.org_id, project_id=project_uuid, name=body.name,
+        description=body.description, kind=body.spec.get("kind") or "video",
+        status="draft", current_version="1.0.0",
+        source_sha256=body.source_sha256 or (analysis.result.get("source", {}).get("sha256") if analysis else None),
+        source_filename=body.source_filename or (analysis.result.get("source", {}).get("filename") if analysis else None),
+        source_url=body.source_url or (analysis.result.get("source", {}).get("url") if analysis else None),
+        source_duration_seconds=body.source_duration_seconds
+        if body.source_duration_seconds is not None
+        else (analysis.result.get("source", {}).get("duration_seconds") if analysis else None),
+        source_width=body.source_width or (analysis.result.get("source", {}).get("width") if analysis else None),
+        source_height=body.source_height or (analysis.result.get("source", {}).get("height") if analysis else None),
+        created_by=user.id,
+    )
+    db.add(template)
+    db.flush()
+    version = StyleTemplateVersion(
+        template_id=template.id, version="1.0.0", spec=body.spec, status="active",
+        analysis_id=analysis_id, created_by=user.id,
+    )
+    db.add(version)
+    db.flush()
+    _copy_style_rows(
+        db, analysis_id=str(analysis_id) if analysis_id else None, template_id=template.id,
+        version_id=version.id, shots=body.shots, unknowns=body.unknowns,
+    )
+    template.current_version = "1.0.0"
+    template.status = "active"
+    audit(db, user, "style_template.create", "style_template", str(template.id), str(project_uuid) if project_uuid else None,
+          {"version": "1.0.0", "analysis_id": str(analysis_id) if analysis_id else None}, request)
+    db.commit()
+    return _template_detail(db, template)
+
+
+@router.post("/style-templates/{template_id}/versions", status_code=201)
+def create_style_template_version(
+    template_id: str,
+    body: StyleTemplateVersionIn,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a new immutable version; the caller chooses the current version."""
+    template = _get_template(db, template_id, user)
+    if body.spec.get("schema") != "ai-studio.style_template.v1":
+        raise HTTPException(status_code=422, detail={"code": "invalid_spec", "expected": "ai-studio.style_template.v1"})
+    if template.project_id:
+        from ..deps import require_project_role
+
+        try:
+            require_project_role(db, user, template.project_id, "editor")
+        except LookupError:
+            raise HTTPException(status_code=404, detail={"code": "template_not_found"}) from None
+        except PermissionError:
+            raise HTTPException(status_code=403, detail={"code": "project_access_denied"}) from None
+
+    analysis_id = uuid.UUID(body.analysis_id) if body.analysis_id else None
+    if analysis_id is not None:
+        analysis = _get_analysis(db, str(analysis_id), user)
+        if analysis.status != "succeeded" or not analysis.result:
+            raise HTTPException(status_code=409, detail={"code": "analysis_not_ready", "status": analysis.status})
+        if analysis.template_id and analysis.template_id != template.id:
+            raise HTTPException(status_code=409, detail={"code": "analysis_template_mismatch"})
+
+    previous = db.scalar(
+        select(StyleTemplateVersion).where(StyleTemplateVersion.template_id == template.id)
+        .order_by(StyleTemplateVersion.created_at.desc()).limit(1)
+    )
+    version_number = _next_template_version(template.current_version)
+    version = StyleTemplateVersion(
+        template_id=template.id, version=version_number, spec=body.spec, status="active",
+        analysis_id=analysis_id, created_by=user.id,
+    )
+    db.add(version)
+    db.flush()
+    _copy_style_rows(
+        db, analysis_id=str(analysis_id) if analysis_id else None, template_id=template.id,
+        version_id=version.id, shots=body.shots, unknowns=body.unknowns,
+    )
+    template.current_version = version_number
+    template.status = "active"
+    audit(db, user, "style_template.version_create", "style_template", str(template.id),
+          str(template.project_id) if template.project_id else None,
+          {"version": version_number, "analysis_id": str(analysis_id) if analysis_id else None}, request)
+    db.commit()
+    return _template_detail(db, template)
+
+
+@router.patch("/style-templates/{template_id}")
+def update_style_template(
+    template_id: str,
+    body: StyleTemplateUpdate,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    template = _get_template(db, template_id, user)
+    if template.project_id:
+        from ..deps import require_project_role
+
+        try:
+            require_project_role(db, user, template.project_id, "editor")
+        except LookupError:
+            raise HTTPException(status_code=404, detail={"code": "template_not_found"}) from None
+        except PermissionError:
+            raise HTTPException(status_code=403, detail={"code": "project_access_denied"}) from None
+    if body.name is not None:
+        template.name = body.name
+    if body.description is not None:
+        template.description = body.description
+    if body.status is not None:
+        if body.status not in {"draft", "active", "retired"}:
+            raise HTTPException(status_code=422, detail={"code": "invalid_status", "allowed": ["draft", "active", "retired"]})
+        template.status = body.status
+    if body.project_id is not None:
+        if body.project_id == "":
+            template.project_id = None
+        else:
+            try:
+                template.project_id = uuid.UUID(body.project_id)
+            except ValueError:
+                raise HTTPException(status_code=422, detail={"code": "invalid_project_id"}) from None
+    audit(db, user, "style_template.update", "style_template", str(template.id),
+          str(template.project_id) if template.project_id else None,
+          {"name": body.name, "status": body.status, "description": body.description}, request)
+    db.commit()
+    return _template_detail(db, template)
 
 
 @router.get("/style-templates")

@@ -122,7 +122,7 @@ def workflow(name: str, nodes: list[dict], connections: dict, active: bool = Fal
 def subworkflow(name: str, code_js: str, pos: list[int] = [0, 0]) -> dict:
     """A subworkflow with a manual trigger and one code node; called by the orchestrator."""
     nodes = [
-        node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+        node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
         node("Normalize", "n8n-nodes-base.code", {"jsCode": code_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
     ]
     connections = {"Start": {"main": [[{"node": "Normalize", "type": "main", "index": 0}]]}}
@@ -159,7 +159,7 @@ return [{ json: {
     ]}
     http["parameters"]["options"] = {"timeout": 30000, "response": {"responseFormat": "json"}}
     nodes = [
-        node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+        node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
         code_node("Sign", code, [240, 0]),
         http,
     ]
@@ -180,11 +180,11 @@ const t = $json.template_id || $json.templateId || null;
 if (!t) return [{ json: { ok: false, error_code: 'template_required', message: 'A style template id is required for analysis.' } }];
 const spec = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/spec` });
 const shots = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/shots` });
-return [{ json: { ok: true, template_id: t, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];
+return [{ json: { ok: true, template_id: t, content_id: $json.content_id, project_id: $json.project_id, callback_url: $json.callback_url, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];
 """
     research_js = r"""
 const content = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/content/${$json.content_id}` });
-return [{ json: { ok: true, content: content, notes: [] } }];
+return [{ json: { ok: true, content, content_id: $json.content_id, project_id: $json.project_id, template_id: $json.template_id, callback_url: $json.callback_url, spec: $json.spec || {}, shots: $json.shots || $json.spec?.shots || [], notes: [] } }];
 """
     script_js = r"""
 // The full path needs an n8n AI credential for script generation. Return a clear
@@ -209,7 +209,7 @@ const out = $json.render_output || {};
 const failures = [];
 if (!out.video_path) failures.push('missing video_path');
 if (out.qc_pass === false) failures.push('renderer qc_pass=false');
-return [{ json: { ok: failures.length === 0, failures, render_output: out } }];
+return [{ json: { ok: failures.length === 0, failures, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];
 """
     approval_js = r"""
 const payload = {
@@ -238,11 +238,12 @@ const payload = {
 return [{ json: { event: 'publish.requested', payload, callback_url: $json.callback_url } }];
 """
     render_js = r"""
-return [{ json: { ok: true, render_output: $json.render_output || {} } }];
+const out = $json.render_output || $json || {};
+return [{ json: { ok: out.ok !== false, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];
 """
     files = {
         "step-analyze.json": workflow("step-analyze", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Fetch spec", "n8n-nodes-base.httpRequest", {
                 "method": "GET", "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
                 "authentication": "none", "options": {"timeout": 30000},
@@ -258,7 +259,7 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
             "Fetch shots": {"main": [[{"node": "Return", "type": "main", "index": 0}]]},
         }),
         "step-research.json": workflow("step-research", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Load content", "n8n-nodes-base.httpRequest", {
                 "method": "GET", "url": "={{ `http://ai-studio:8000/api/content/` + $json.content_id }}",
                 "authentication": "none", "options": {"timeout": 30000},
@@ -269,29 +270,183 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
             "Load content": {"main": [[{"node": "Return", "type": "main", "index": 0}]]},
         }),
         "step-script.json": workflow("step-script", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
-            node("Return", "n8n-nodes-base.code", {"jsCode": script_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
-        ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
+            node("Fetch AI config", "n8n-nodes-base.httpRequest", {
+                "method": "GET",
+                "url": "={{ `http://ai-studio:8000/api/projects/` + $json.project_id + `/ai-config` }}",
+                "authentication": "none", "options": {"timeout": 30000},
+            }, [220, 0], 4.2),
+            node("Merge spec", "n8n-nodes-base.code", {"jsCode": r"""
+const base = $('Start').first().json || {};
+return [{ json: { ...base, ai_config: $json, spec: base.spec || {}, shots: base.shots || base.spec?.shots || [] } }];
+"""}, [440, 0], 2),
+            node("Build request", "n8n-nodes-base.code", {"jsCode": r"""
+const spec = $json.spec || {};
+const configs = $json.ai_config?.items || $json.ai_config || [];
+const cfg = configs.find((c) => c.task === "script") || configs.find((c) => c.is_default);
+if (!cfg || !cfg.model) {
+  return [{ json: { ok: false, error_code: "provider_missing",
+    message: "No project AI config for task 'script' is configured; add a model/provider in Studio or n8n." } }];
+}
+const conn = cfg.connection || {};
+const base = String(conn.base_url || "https://api.openai.com/v1").replace(/\/+$/, "");
+const shots = spec.shots || $json.shots || [];
+const prompt = [
+  spec.prompts?.global_prompt || "Recreate the analyzed style.",
+  "",
+  `Topic: ${$json.topic || ""}`,
+  "",
+  "Shots (method, settings, captions, prompts, required inputs, constraints):",
+  JSON.stringify(shots, null, 2),
+  "",
+  "Return a JSON object with: hook, scenes[] ({id,start,dur,narration,subtitle,visual,bullets}), verdict, cta.",
+  "Do not include source footage, script, faces, voice, logos or music from the reference.",
+].join("\n");
+return [{ json: { ok: true, base_url: base, model: cfg.model,
+  parameters: cfg.parameters || {}, prompt, provider: conn.provider || null, spec,
+  content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic,
+  callback_url: $json.callback_url } };
+"""}, [660, -100], 2),
+            node("Call LLM", "n8n-nodes-base.httpRequest", {
+                "method": "POST",
+                "url": "={{ $json.base_url }}/chat/completions",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "httpHeaderAuth": {"name": "AI Gateway"},
+                "sendBody": True, "specifyBody": "json",
+                "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: [{ role: 'system', content: ($json.spec?.prompts?.global_prompt || '') }, { role: 'user', content: $json.prompt }], temperature: $json.parameters.temperature ?? 0.2, max_tokens: $json.parameters.max_tokens ?? 2000 }) }}",
+                "options": {"timeout": 120000},
+            }, [660, -100], 4.2),
+            node("Parse script", "n8n-nodes-base.code", {"jsCode": r"""
+const resp = $json;
+const content = resp?.choices?.[0]?.message?.content || resp?.text || null;
+let script = null;
+if (content) {
+  try { script = JSON.parse(content.replace(/^```(?:json)?\n|```$/g, "").trim()); }
+  catch { script = null; }
+}
+if (!script || !Array.isArray(script.scenes) || script.scenes.length === 0) {
+  return [{ json: { ok: false, error_code: "invalid_script",
+    message: "The model returned no usable script scenes." } }];
+}
+return [{ json: { ok: true, script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];
+"""}, [880, -100], 2),
+            node("Return", "n8n-nodes-base.code", {"jsCode": r"""
+if ($json.ok === false) return [{ json: $json }];
+return [{ json: { ok: true, script: $json.script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];
+"""}, [1100, -100], 2),
+        ], {
+            "Start": {"main": [[{"node": "Fetch AI config", "type": "main", "index": 0}]]},
+            "Fetch AI config": {"main": [[{"node": "Merge spec", "type": "main", "index": 0}]]},
+            "Merge spec": {"main": [[{"node": "Build request", "type": "main", "index": 0}]]},
+            "Build request": {"main": [[{"node": "Call LLM", "type": "main", "index": 0}]]},
+            "Call LLM": {"main": [[{"node": "Parse script", "type": "main", "index": 0}]]},
+            "Parse script": {"main": [[{"node": "Return", "type": "main", "index": 0}]]},
+        }),
         "step-assets.json": workflow("step-assets", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
-            node("Return", "n8n-nodes-base.code", {"jsCode": assets_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
-        ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
+            node("Fetch spec", "n8n-nodes-base.httpRequest", {
+                "method": "GET",
+                "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+                "authentication": "none", "options": {"timeout": 30000},
+            }, [220, -100], 4.2),
+            node("Build assets", "n8n-nodes-base.code", {"jsCode": r"""
+const spec = $json.spec || {};
+const shots = spec.shots || [];
+const assets = shots.map((s, i) => ({
+  id: `asset_${i}`,
+  kind: "image",
+  label: s.label || `Shot ${i + 1}`,
+  prompt: s.prompts?.global_prompt || spec.prompts?.global_prompt || "",
+  settings: s.settings || {},
+  source: "template_placeholder",
+}));
+return [{ json: {
+  ok: true,
+  assets,
+  notes: ["Placeholder assets generated from the style spec. No AI image/video provider is configured in this build."],
+  content_id: $json.content_id,
+  template_id: $json.template_id,
+  topic: $json.topic,
+  callback_url: $json.callback_url,
+} };
+"""}, [440, -100], 2),
+        ], {
+            "Start": {"main": [[{"node": "Fetch spec", "type": "main", "index": 0}]]},
+            "Fetch spec": {"main": [[{"node": "Build assets", "type": "main", "index": 0}]]},
+        }),
         "step-storyboard.json": workflow("step-storyboard", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
-            node("Return", "n8n-nodes-base.code", {"jsCode": storyboard_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
-        ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
+            node("Fetch spec", "n8n-nodes-base.httpRequest", {
+                "method": "GET",
+                "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+                "authentication": "none", "options": {"timeout": 30000},
+            }, [220, -100], 4.2),
+            node("Build storyboard", "n8n-nodes-base.code", {"jsCode": r"""
+const script = $json.script || {};
+const spec = $json.spec || {};
+const shots = spec.shots || [];
+const scenes = (script.scenes || []).map((s, i) => ({
+  id: s.id || `s${i + 1}`,
+  start: Number(s.start) || 0,
+  dur: Number(s.dur) || 8,
+  narration: s.narration || "",
+  subtitle: s.subtitle || "",
+  title: s.title || s.subtitle || `Shot ${i + 1}`,
+  visual: s.visual || shots[i]?.method || "template",
+  bullets: s.bullets || [],
+  settings: shots[i]?.settings || {},
+}));
+return [{ json: { ok: true, storyboard: { scenes, notes: [] },
+  script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];
+"""}, [440, -100], 2),
+        ], {
+            "Start": {"main": [[{"node": "Fetch spec", "type": "main", "index": 0}]]},
+            "Fetch spec": {"main": [[{"node": "Build storyboard", "type": "main", "index": 0}]]},
+        }),
         "step-tts.json": workflow("step-tts", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
-            node("Return", "n8n-nodes-base.code", {"jsCode": tts_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
-        ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
+            node("Fetch spec", "n8n-nodes-base.httpRequest", {
+                "method": "GET",
+                "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+                "authentication": "none", "options": {"timeout": 30000},
+            }, [220, -100], 4.2),
+            node("Build audio plan", "n8n-nodes-base.code", {"jsCode": r"""
+const spec = $json.spec || {};
+const storyboard = $json.storyboard || {};
+const audio = spec.audio_style || {};
+const voice = audio.voice || audio.voice_name || null;
+const narration = (storyboard.scenes || []).map((s) => s.narration || "").join("\n");
+return [{ json: {
+  ok: true,
+  voice,
+  narration,
+  audio_path: null,
+  tts_status: "no_tts_engine",
+  tts_engine: "none",
+  message: "No TTS engine/voice is configured in this build; render uses a silent audio bed.",
+  storyboard,
+  script: $json.script,
+  assets: $json.assets,
+  content_id: $json.content_id,
+  template_id: $json.template_id,
+  topic: $json.topic,
+  callback_url: $json.callback_url,
+} };
+"""}, [440, -100], 2),
+        ], {
+            "Start": {"main": [[{"node": "Fetch spec", "type": "main", "index": 0}]]},
+            "Fetch spec": {"main": [[{"node": "Build audio plan", "type": "main", "index": 0}]]},
+        }),
         "step-render.json": workflow("step-render", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Render", "n8n-nodes-base.httpRequest", {
-                "method": "POST", "url": RENDER,
+                "method": "POST",
+                "url": "http://100.97.201.97:8788/render-script",
                 "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
                 "httpHeaderAuth": {"name": "Top5 Render"},
                 "sendBody": True, "specifyBody": "json",
-                "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic }) }}",
+                "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, script: $json.script, storyboard: $json.storyboard, assets: $json.assets, audio_path: $json.audio_path || null, width: 1080, height: 1920, fps: 30 }) }}",
                 "options": {"timeout": 900000},
             }, [220, 0], 4.2),
             node("Return", "n8n-nodes-base.code", {"jsCode": render_js, "mode": "runOnceForAllItems"}, [440, 0], 2),
@@ -300,15 +455,15 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
             "Render": {"main": [[{"node": "Return", "type": "main", "index": 0}]]},
         }),
         "step-qc.json": workflow("step-qc", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Return", "n8n-nodes-base.code", {"jsCode": qc_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
         ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
         "step-approval.json": workflow("step-approval", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Return", "n8n-nodes-base.code", {"jsCode": approval_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
         ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
         "step-publish.json": workflow("step-publish", [
-            node("Start", "n8n-nodes-base.manualTrigger", {}, [0, 0], 1),
+            node("Start", "n8n-nodes-base.noOp", {}, [0, 0], 1),
             node("Return", "n8n-nodes-base.code", {"jsCode": publish_js, "mode": "runOnceForAllItems"}, [220, 0], 2),
         ], {"Start": {"main": [[{"node": "Return", "type": "main", "index": 0}]]}}),
     }
@@ -329,6 +484,7 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
         "run_id": "={{ $json.body.run_id || $json.run_id || '' }}",
         "attempt": "={{ $json.body.attempt || 1 }}",
         "content_id": "={{ $json.body.content_id || $json.content_id || '' }}",
+        "project_id": "={{ $json.body.project_id || '' }}",
         "template_id": "={{ $json.body.template_id || '' }}",
         "template_version": "={{ $json.body.template_version || '1.0.0' }}",
         "topic": "={{ $json.body.topic || 'Top 5' }}",
@@ -338,11 +494,16 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
     }, [-200, 0]))
     nodes.append(node("Demo fast path", "n8n-nodes-base.if", {
         "conditions": {"options": {"caseSensitive": True, "typeVersion": 2, "conditions": [
-            {"id": "c1", "leftValue": "={{ $env.N8N_DEMO_FAST_PATH !== 'false' }}", "rightValue": True,
+            {"id": "c1", "leftValue": "={{ $env.N8N_DEMO_FAST_PATH === 'true' }}", "rightValue": True,
              "operator": {"type": "boolean", "operation": "true"},
              "singleValue": True}
         ]}, "combinator": "and"}, "options": {}
     }, [20, 0], 2))
+    nodes.append(set_node("Callback context", {
+        "run_id": "={{ $json.run_id }}", "attempt": "={{ $json.attempt }}",
+        "content_id": "={{ $json.content_id }}", "template_id": "={{ $json.template_id }}",
+        "callback_url": "={{ $json.callback_url }}",
+    }, [-200, 220]))
     # Full path branches (kept for the architecture; requires n8n AI credentials).
     nodes.append(execute_node("Full analyze", "__SUB_ANALYZE__", [240, -200]))
     nodes.append(execute_node("Full research", "__SUB_RESEARCH__", [460, -200]))
@@ -358,10 +519,37 @@ return [{ json: { ok: true, render_output: $json.render_output || {} } }];
         "resume": "webhook", "webhookId": "approval-resume", "options": {},
     }, [900, 120], 1.1))
     nodes.append(execute_node("Publish", "__SUB_PUBLISH__", [1120, 120]))
+    nodes.append(node("QC passed", "n8n-nodes-base.if", {
+        "conditions": {"options": {"caseSensitive": True, "typeVersion": 2, "conditions": [
+            {"id": "c1", "leftValue": "={{ $json.ok === true }}", "rightValue": True,
+             "operator": {"type": "boolean", "operation": "true"},
+             "singleValue": True}
+        ]}, "combinator": "and"}, "options": {}
+    }, [680, 340]))
+    nodes.append(code_node("Fail QC", r"""
+const url = $('Callback context').first().json.callback_url || '';
+return [{ json: {
+  event: 'run.failed',
+  step_key: 'qc',
+  run_id: $('Callback context').first().json.run_id,
+  attempt: $('Callback context').first().json.attempt,
+  status: 'failed',
+  callback_url: url,
+  payload: {
+    event: 'run.failed',
+    run_id: $('Callback context').first().json.run_id,
+    attempt: $('Callback context').first().json.attempt,
+    step_key: 'qc',
+    status: 'failed',
+    error: JSON.stringify($json.failures || ['QC failed']),
+  },
+} };
+""", [900, 340]))
     nodes.append(code_node("Terminal", r"""
 const base = $json.event || 'publish.requested';
+const step = $json.step_key || (base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error');
 const payload = { ...($json.payload || {}), event: base, run_id: $json.run_id, attempt: $json.attempt,
-  step_key: base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error' };
+  step_key: step, status: $json.status || (base === 'run.failed' ? 'failed' : 'blocked') };
 return [{ json: { event: base, payload, callback_url: $json.callback_url } }];
 """, [1340, 120]))
     # The terminal node calls the callback helper (registered as a subworkflow by the
@@ -374,7 +562,8 @@ return [{ json: { event: base, payload, callback_url: $json.callback_url } }];
     }, [1780, 120], 1.1))
 
     connect(connections, "Webhook", "Input")
-    connect(connections, "Input", "Demo fast path")
+    connect(connections, "Input", "Callback context")
+    connect(connections, "Callback context", "Demo fast path")
     connect(connections, "Demo fast path", "Full analyze", 0, 0)
     connect(connections, "Full analyze", "Full research", 0, 0)
     connect(connections, "Full research", "Full script", 0, 0)
@@ -384,7 +573,10 @@ return [{ json: { event: base, payload, callback_url: $json.callback_url } }];
     connect(connections, "Full tts", "Render", 0, 0)
     connect(connections, "Demo fast path", "Render", 1, 0)
     connect(connections, "Render", "QC", 0, 0)
-    connect(connections, "QC", "Approval", 0, 0)
+    connect(connections, "QC", "QC passed", 0, 0)
+    connect(connections, "QC passed", "Approval", 0, 0)
+    connect(connections, "QC passed", "Fail QC", 1, 0)
+    connect(connections, "Fail QC", "Terminal", 0, 0)
     connect(connections, "Approval", "Wait for approval", 0, 0)
     connect(connections, "Wait for approval", "Publish", 0, 0)
     connect(connections, "Publish", "Terminal", 0, 0)

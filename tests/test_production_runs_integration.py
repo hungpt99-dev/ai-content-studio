@@ -25,7 +25,7 @@ os.environ.setdefault("N8N_WEBHOOK_SECRET", "test-webhook-secret")
 from sqlalchemy import select  # noqa: E402
 
 from app.db import SessionLocal  # noqa: E402
-from app.models import ContentItem, Project, User, VideoVersion  # noqa: E402
+from app.models import ContentItem, ContentVersion, Project, User, VideoVersion  # noqa: E402
 from app.services import n8n_runs as nr  # noqa: E402
 
 
@@ -37,7 +37,12 @@ def _sign(payload: dict, secret: str) -> tuple[bytes, str, str]:
 
 def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
     # Never touch the real n8n webhook in the test.
-    monkeypatch.setattr(nr, "_post_json", lambda *a, **k: (200, {"id": "test-exec-1"}))
+    posted: dict[str, object] = {}
+    def fake_post(url: str, payload: dict, **kwargs):
+        posted["url"] = url
+        posted["payload"] = payload
+        return 200, {"id": "test-exec-1"}
+    monkeypatch.setattr(nr, "_post_json", fake_post)
     db = SessionLocal()
     try:
         user = db.scalar(select(User).where(User.email == "admin@home.arpa"))
@@ -54,6 +59,7 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
             callback_token=token,
         )
         assert run.status == "running", run.error
+        assert str(project.id) == posted.get("payload", {}).get("project_id"), posted.get("payload")
         secret = nr.N8N_CALLBACK_SECRET
         assert secret
         prefix = uuid.uuid4().hex[:8]
@@ -76,7 +82,24 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
         cb("step.started", d(1), step_key="analyze", order_index=0, status="running")
         cb("step.completed", d(2), step_key="analyze", order_index=0, status="succeeded",
            output={"detected_shots": 5})
-        cb("step.started", d(3), step_key="render", order_index=6, status="running")
+        cb("step.started", d(2.5), step_key="script", order_index=2, status="running")
+        cb("step.completed", d(2.6), step_key="script", order_index=2, status="succeeded",
+           output={"script": {"hook": "Generated hook", "scenes": [
+               {"id": "s1", "dur": 8, "narration": "Generated narration.", "subtitle": "Generated subtitle"}]}})
+        cb("step.started", d(2.7), step_key="assets", order_index=3, status="running")
+        cb("step.completed", d(2.8), step_key="assets", order_index=3, status="succeeded",
+           output={"assets": [{"id": "asset_0", "kind": "image"}]})
+        cb("step.started", d(2.9), step_key="storyboard", order_index=4, status="running")
+        cb("step.completed", d(3), step_key="storyboard", order_index=4, status="succeeded",
+           output={"storyboard": {"scenes": [
+               {"id": "s1", "dur": 8, "narration": "Generated narration.", "subtitle": "Generated subtitle"}]}})
+        cb("step.started", d(3.1), step_key="tts", order_index=5, status="running")
+        cb("step.completed", d(3.2), step_key="tts", order_index=5, status="succeeded",
+           output={"audio_path": None, "tts_status": "no_tts_engine",
+                   "storyboard": {"scenes": [{"id": "s1", "dur": 8}]},
+                   "script": {"scenes": [{"id": "s1", "dur": 8}]},
+                   "assets": [{"id": "asset_0"}]})
+        cb("step.started", d(3.3), step_key="render", order_index=6, status="running")
         cb("step.completed", d(4), step_key="render", order_index=6, status="succeeded",
            output={
                "video_path": "/opt/top5-render/renders/58eaf6d4-8db1-45d6-9264-eeb8e54e6a42-1798597449368/video.mp4",
@@ -111,6 +134,12 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
         versions = db.scalars(select(VideoVersion).where(VideoVersion.content_id == content.id).order_by(VideoVersion.version)).all()
         assert versions, "expected a video version"
         assert content.current_version == versions[-1].version
+        cv = db.scalar(select(ContentVersion).where(ContentVersion.content_id == content.id)
+                      .order_by(ContentVersion.version.desc()).limit(1))
+        assert cv is not None
+        assert cv.script.get("hook") == "Generated hook", cv.script
+        assert cv.storyboard.get("scenes"), cv.storyboard
+        assert cv.assets, cv.assets
 
         # Clean up the run cascade; leave the test DB otherwise disposable.
         db.delete(run2)

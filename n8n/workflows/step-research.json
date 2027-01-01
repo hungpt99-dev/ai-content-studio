@@ -3,14 +3,14 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.manualTrigger",
+      "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         0,
         0
       ],
       "parameters": {},
-      "id": "8313439660689712425"
+      "id": "2731199559879928831"
     },
     {
       "name": "Load content",
@@ -28,7 +28,7 @@
           "timeout": 30000
         }
       },
-      "id": "3175497452039823672"
+      "id": "7634964338312644629"
     },
     {
       "name": "Return",
@@ -39,10 +39,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst content = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/content/${$json.content_id}` });\nreturn [{ json: { ok: true, content: content, notes: [] } }];\n",
+        "jsCode": "\nconst content = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/content/${$json.content_id}` });\nreturn [{ json: { ok: true, content, content_id: $json.content_id, project_id: $json.project_id, template_id: $json.template_id, callback_url: $json.callback_url, spec: $json.spec || {}, shots: $json.shots || $json.spec?.shots || [], notes: [] } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "1172066303302596589"
+      "id": "5664223643777277774"
     }
   ],
   "connections": {

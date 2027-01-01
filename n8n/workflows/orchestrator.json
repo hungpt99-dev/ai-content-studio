@@ -15,7 +15,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "2910209168009853263",
+      "id": "756260055277584593",
       "webhookId": "pipeline-run"
     },
     {
@@ -49,36 +49,42 @@
             },
             {
               "id": "a3",
+              "name": "project_id",
+              "value": "={{ $json.body.project_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
               "name": "template_id",
               "value": "={{ $json.body.template_id || '' }}",
               "type": "string"
             },
             {
-              "id": "a4",
+              "id": "a5",
               "name": "template_version",
               "value": "={{ $json.body.template_version || '1.0.0' }}",
               "type": "string"
             },
             {
-              "id": "a5",
+              "id": "a6",
               "name": "topic",
               "value": "={{ $json.body.topic || 'Top 5' }}",
               "type": "string"
             },
             {
-              "id": "a6",
+              "id": "a7",
               "name": "assets",
               "value": "={{ $json.body.assets || [] }}",
               "type": "string"
             },
             {
-              "id": "a7",
+              "id": "a8",
               "name": "callback_url",
               "value": "={{ $json.body.callback_url || '' }}",
               "type": "string"
             },
             {
-              "id": "a8",
+              "id": "a9",
               "name": "idempotency_key",
               "value": "={{ $json.body.idempotency_key || '' }}",
               "type": "string"
@@ -87,7 +93,7 @@
         },
         "options": {}
       },
-      "id": "5809305104440530351"
+      "id": "1531847089222260819"
     },
     {
       "name": "Demo fast path",
@@ -105,7 +111,7 @@
             "conditions": [
               {
                 "id": "c1",
-                "leftValue": "={{ $env.N8N_DEMO_FAST_PATH !== 'false' }}",
+                "leftValue": "={{ $env.N8N_DEMO_FAST_PATH === 'true' }}",
                 "rightValue": true,
                 "operator": {
                   "type": "boolean",
@@ -119,7 +125,54 @@
         },
         "options": {}
       },
-      "id": "658818791072521750"
+      "id": "5216516202498531607"
+    },
+    {
+      "name": "Callback context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -200,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "run_id",
+              "value": "={{ $json.run_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "attempt",
+              "value": "={{ $json.attempt }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "content_id",
+              "value": "={{ $json.content_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "template_id",
+              "value": "={{ $json.template_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "callback_url",
+              "value": "={{ $json.callback_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1793969262364078549"
     },
     {
       "name": "Full analyze",
@@ -136,7 +189,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "6876348294829791948"
+      "id": "8288667577686954593"
     },
     {
       "name": "Full research",
@@ -153,7 +206,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "3450335093057584076"
+      "id": "4236973282615462846"
     },
     {
       "name": "Full script",
@@ -170,7 +223,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "6980395861879673938"
+      "id": "3351546321193308145"
     },
     {
       "name": "Full assets",
@@ -187,7 +240,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "3579199372779781273"
+      "id": "5870480447041190981"
     },
     {
       "name": "Full storyboard",
@@ -204,7 +257,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "8201378770640900747"
+      "id": "4804351423831217114"
     },
     {
       "name": "Full tts",
@@ -221,7 +274,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "1397127906823917446"
+      "id": "4065200840379659186"
     },
     {
       "name": "Render",
@@ -238,7 +291,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "4334155644835302539"
+      "id": "4442012893934797159"
     },
     {
       "name": "QC",
@@ -255,7 +308,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "8968152056366649171"
+      "id": "3716358445283522911"
     },
     {
       "name": "Approval",
@@ -272,7 +325,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "7608477112285527915"
+      "id": "2657723312266123159"
     },
     {
       "name": "Wait for approval",
@@ -287,7 +340,7 @@
         "webhookId": "approval-resume",
         "options": {}
       },
-      "id": "3516780892397404384"
+      "id": "3284189895019021324"
     },
     {
       "name": "Publish",
@@ -304,7 +357,53 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "3198945084082382035"
+      "id": "688693008462097943"
+    },
+    {
+      "name": "QC passed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        680,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeVersion": 2,
+            "conditions": [
+              {
+                "id": "c1",
+                "leftValue": "={{ $json.ok === true }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                },
+                "singleValue": true
+              }
+            ]
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7325131200660909192"
+    },
+    {
+      "name": "Fail QC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        340
+      ],
+      "parameters": {
+        "jsCode": "\nconst url = $('Callback context').first().json.callback_url || '';\nreturn [{ json: {\n  event: 'run.failed',\n  step_key: 'qc',\n  run_id: $('Callback context').first().json.run_id,\n  attempt: $('Callback context').first().json.attempt,\n  status: 'failed',\n  callback_url: url,\n  payload: {\n    event: 'run.failed',\n    run_id: $('Callback context').first().json.run_id,\n    attempt: $('Callback context').first().json.attempt,\n    step_key: 'qc',\n    status: 'failed',\n    error: JSON.stringify($json.failures || ['QC failed']),\n  },\n} };\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5961422184633983729"
     },
     {
       "name": "Terminal",
@@ -315,10 +414,10 @@
         120
       ],
       "parameters": {
-        "jsCode": "\nconst base = $json.event || 'publish.requested';\nconst payload = { ...($json.payload || {}), event: base, run_id: $json.run_id, attempt: $json.attempt,\n  step_key: base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error' };\nreturn [{ json: { event: base, payload, callback_url: $json.callback_url } }];\n",
+        "jsCode": "\nconst base = $json.event || 'publish.requested';\nconst step = $json.step_key || (base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error');\nconst payload = { ...($json.payload || {}), event: base, run_id: $json.run_id, attempt: $json.attempt,\n  step_key: step, status: $json.status || (base === 'run.failed' ? 'failed' : 'blocked') };\nreturn [{ json: { event: base, payload, callback_url: $json.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "183719290756307273"
+      "id": "8453497912162934051"
     },
     {
       "name": "Callback",
@@ -335,7 +434,7 @@
         "outputData": "first",
         "options": {}
       },
-      "id": "787249947453215383"
+      "id": "2177777198658944669"
     },
     {
       "name": "Respond",
@@ -350,7 +449,7 @@
         "responseBody": "={{ JSON.stringify({ ok: true, run_id: $json.run_id, status: $json.status || 'awaiting_approval' }) }}",
         "options": {}
       },
-      "id": "810596556217736881"
+      "id": "6352101031407672175"
     }
   ],
   "connections": {
@@ -367,6 +466,18 @@
       ]
     },
     "Input": {
+      "main": [
+        [
+          {
+            "node": "Callback context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Callback context": {
       "main": [
         [
           {
@@ -484,7 +595,37 @@
       "main": [
         [
           {
+            "node": "QC passed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "QC passed": {
+      "main": [
+        [
+          {
             "node": "Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail QC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fail QC": {
+      "main": [
+        [
+          {
+            "node": "Terminal",
             "type": "main",
             "index": 0
           }
