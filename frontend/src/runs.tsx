@@ -316,7 +316,7 @@ export function RunsList() {
         <StatCard
           label="Run cost"
           value={runsQuery.isLoading || !hasCosts ? "—" : money(costTotal)}
-          hint={hasCosts ? "Sum of run cost fields" : "Not exposed by this endpoint"}
+          hint={hasCosts ? "Sum of run cost fields" : all.length === 0 ? "No runs yet" : "Cost not available"}
           tone={hasCosts ? "good" : "default"}
         />
       </div>
