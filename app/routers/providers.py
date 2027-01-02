@@ -7,10 +7,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import audit, current_user
-from ..models import ProviderConnection, User
+from ..models import ProviderConnection, User, utcnow
 from ..security import decrypt_secret, encrypt_secret
 
 router = APIRouter(prefix="/api/providers", tags=["providers"])
@@ -50,13 +51,13 @@ def list_providers(user: User = Depends(current_user), db=Depends(get_db)):
 
 
 @router.post("")
-def create_provider(body: ProviderIn, request, user: User = Depends(current_user), db=Depends(get_db)):
+def create_provider(body: ProviderIn, request: Request, user: User = Depends(current_user), db=Depends(get_db)):
     if body.provider not in PROVIDERS:
         raise HTTPException(400, {"code": "unsupported_provider", "allowed": sorted(PROVIDERS)})
     row = ProviderConnection(
         org_id=user.org_id, name=body.name, provider=body.provider, base_url=body.base_url,
         api_key_ciphertext=encrypt_secret(body.api_key) if body.api_key else None,
-        default_model=body.default_model, is_default=body.is_default, status="unknown",
+        default_model=body.default_model, is_default=bool(body.is_default), status="unknown",
     )
     db.add(row)
     db.flush()
@@ -66,20 +67,48 @@ def create_provider(body: ProviderIn, request, user: User = Depends(current_user
 
 
 @router.post("/{connection_id}/test")
-def test_provider(connection_id: str, body: TestIn | None = None, request=None,
+def test_provider(connection_id: str, request: Request, body: TestIn | None = None,
                   user: User = Depends(current_user), db=Depends(get_db)):
     try:
         row = _get(db, user, uuid.UUID(connection_id))
     except ValueError:
         raise HTTPException(400, {"code": "invalid_id"})
-    if row.api_key_ciphertext:
-        row.last_error = None
+    if not row.api_key_ciphertext:
+        raise HTTPException(400, {"code": "missing_api_key"})
+    if row.status == "revoked":
+        raise HTTPException(400, {"code": "provider_revoked"})
+    api_key = decrypt_secret(row.api_key_ciphertext)
+    base_url = (row.base_url or "https://api.openai.com/v1").rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        raise HTTPException(400, {"code": "invalid_base_url"})
+    try:
+        import json
+        import urllib.error
+        import urllib.request
+        headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json",
+                   "User-Agent": "ai-content-studio/1.0"}
+        if "opencode.ai" in base_url.lower():
+            headers["x-opencode-session"] = f"studio-{uuid.uuid4().hex}"
+        req = urllib.request.Request(f"{base_url}/models", method="GET", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8") or "{}")
         row.status = "ok"
-        row.last_tested_at = None  # real provider calls require a provider SDK; status stays unverified here
+        row.last_error = None
+        row.last_tested_at = utcnow()
         db.commit()
-        return {"ok": True, "verified": False,
-                "message": "Connection stored. Live provider verification requires the provider SDK/credentials."}
-    raise HTTPException(400, {"code": "missing_api_key"})
+        return {"ok": True, "verified": True, "models": len(data.get("data", []))}
+    except urllib.error.HTTPError as exc:
+        row.status = "error"
+        row.last_error = f"http_{exc.code}"
+        row.last_tested_at = utcnow()
+        db.commit()
+        raise HTTPException(400, {"code": "provider_test_failed", "message": f"Provider returned HTTP {exc.code}"}) from None
+    except Exception as exc:
+        row.status = "error"
+        row.last_error = str(exc)[:300]
+        row.last_tested_at = utcnow()
+        db.commit()
+        raise HTTPException(400, {"code": "provider_test_failed", "message": str(exc)[:300]}) from None
 
 
 @router.post("/{connection_id}/revoke")

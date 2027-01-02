@@ -12,10 +12,10 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "pipeline-run",
-        "responseMode": "responseNode",
+        "responseMode": "onReceived",
         "options": {}
       },
-      "id": "756260055277584593",
+      "id": "5787982401506946002",
       "webhookId": "pipeline-run"
     },
     {
@@ -93,47 +93,15 @@
         },
         "options": {}
       },
-      "id": "1531847089222260819"
-    },
-    {
-      "name": "Demo fast path",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        20,
-        0
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "typeVersion": 2,
-            "conditions": [
-              {
-                "id": "c1",
-                "leftValue": "={{ $env.N8N_DEMO_FAST_PATH === 'true' }}",
-                "rightValue": true,
-                "operator": {
-                  "type": "boolean",
-                  "operation": "true"
-                },
-                "singleValue": true
-              }
-            ]
-          },
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "5216516202498531607"
+      "id": "17810749725938117442"
     },
     {
       "name": "Callback context",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        -200,
-        220
+        0,
+        0
       ],
       "parameters": {
         "assignments": {
@@ -158,12 +126,24 @@
             },
             {
               "id": "a3",
+              "name": "project_id",
+              "value": "={{ $json.project_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
               "name": "template_id",
               "value": "={{ $json.template_id }}",
               "type": "string"
             },
             {
-              "id": "a4",
+              "id": "a5",
+              "name": "topic",
+              "value": "={{ $json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "a6",
               "name": "callback_url",
               "value": "={{ $json.callback_url }}",
               "type": "string"
@@ -172,200 +152,277 @@
         },
         "options": {}
       },
-      "id": "1793969262364078549"
+      "id": "7238111262833556968"
+    },
+    {
+      "name": "Run started",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        -180
+      ],
+      "parameters": {
+        "jsCode": "\nconst ctx = $('Callback context').first().json || {};\nconst payload = {\n  event: 'run.started',\n  run_id: ctx.run_id,\n  attempt: Number(ctx.attempt || 1),\n  n8n_execution_id: String($execution.id),\n  delivery_id: `${ctx.run_id || 'run'}-started-${$execution.id}`,\n};\nreturn [{ json: { payload, callback_url: ctx.callback_url } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "17975914627790974003"
+    },
+    {
+      "name": "Send started callback",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        -180
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__CALLBACK_HELPER__"
+        },
+        "workflowName": "",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "18317407097018595184"
     },
     {
       "name": "Full analyze",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        240,
-        -200
+        220,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_ANALYZE__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_ANALYZE__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "8288667577686954593"
+      "id": "16228250205928707858"
     },
     {
       "name": "Full research",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        460,
-        -200
+        440,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_RESEARCH__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_RESEARCH__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "4236973282615462846"
+      "id": "12715224854728123746"
     },
     {
       "name": "Full script",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        680,
-        -200
+        660,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_SCRIPT__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_SCRIPT__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "3351546321193308145"
+      "id": "8883608932236659202"
     },
     {
       "name": "Full assets",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        900,
-        -200
+        880,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_ASSETS__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_ASSETS__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "5870480447041190981"
+      "id": "846768536395643985"
     },
     {
       "name": "Full storyboard",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        1120,
-        -200
+        1100,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_STORYBOARD__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_STORYBOARD__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "4804351423831217114"
+      "id": "13851827222000661887"
     },
     {
       "name": "Full tts",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        1340,
-        -200
+        1320,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_TTS__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_TTS__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "4065200840379659186"
+      "id": "12809045387336590069"
     },
     {
       "name": "Render",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        240,
-        120
+        1540,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_RENDER__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_RENDER__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "4442012893934797159"
+      "id": "4370693376670105504"
     },
     {
       "name": "QC",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        460,
-        120
+        1760,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_QC__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_QC__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "3716358445283522911"
+      "id": "17594892935882218071"
     },
     {
-      "name": "Approval",
+      "name": "Render callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst ctx = $('Callback context').first().json || {};\nconst qc = $json || {};\nconst out = qc.render_output || {};\nconst delivery = `${ctx.run_id || 'run'}-render-${out.render_hash || 'none'}`;\nconst payload = {\n  event: 'step.completed',\n  run_id: ctx.run_id,\n  attempt: Number(ctx.attempt || 1),\n  step_key: 'render',\n  order_index: 6,\n  status: 'succeeded',\n  delivery_id: delivery,\n  output: {\n    video_path: out.video_path || out.file || null,\n    width: out.width,\n    height: out.height,\n    duration_seconds: out.duration_seconds,\n    qc_pass: out.qc_pass === true,\n    render_hash: out.render_hash,\n    captions_burned: out.captions_burned === true,\n    tts_status: out.tts_status,\n    qc: out.qc || {},\n    script: qc.script || null,\n    storyboard: qc.storyboard || null,\n    assets: Array.isArray(qc.assets) ? qc.assets : [],\n  },\n};\nreturn [{ json: { payload, callback_url: ctx.callback_url, qc_result: qc } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "3850236954245394056"
+    },
+    {
+      "name": "Send render callback",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        680,
-        120
+        2200,
+        0
       ],
       "parameters": {
-        "workflowId": "__SUB_APPROVAL__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__CALLBACK_HELPER__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "2657723312266123159"
+      "id": "5876198726264404552"
     },
     {
-      "name": "Wait for approval",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
+      "name": "Restore QC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        900,
-        120
+        2420,
+        0
       ],
       "parameters": {
-        "resume": "webhook",
-        "webhookId": "approval-resume",
-        "options": {}
+        "jsCode": "\nconst sent = $('Send render callback').first().json || {};\nconst result = $('Render callback').first().json.qc_result || {};\nif (sent.ok !== true) {\n  return [{ json: { ...result, ok: false,\n    failures: [...(result.failures || []), `render callback failed: ${sent.message || 'unknown'}`] } }];\n}\nreturn [{ json: result }];\n",
+        "mode": "runOnceForAllItems"
       },
-      "id": "3284189895019021324"
-    },
-    {
-      "name": "Publish",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
-      "position": [
-        1120,
-        120
-      ],
-      "parameters": {
-        "workflowId": "__SUB_PUBLISH__",
-        "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
-      },
-      "id": "688693008462097943"
+      "id": "15026163506419500423"
     },
     {
       "name": "QC passed",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
-        680,
-        340
+        2640,
+        0
       ],
       "parameters": {
         "conditions": {
@@ -389,67 +446,101 @@
         },
         "options": {}
       },
-      "id": "7325131200660909192"
+      "id": "4755615663192695106"
     },
     {
       "name": "Fail QC",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        900,
-        340
+        2860,
+        220
       ],
       "parameters": {
-        "jsCode": "\nconst url = $('Callback context').first().json.callback_url || '';\nreturn [{ json: {\n  event: 'run.failed',\n  step_key: 'qc',\n  run_id: $('Callback context').first().json.run_id,\n  attempt: $('Callback context').first().json.attempt,\n  status: 'failed',\n  callback_url: url,\n  payload: {\n    event: 'run.failed',\n    run_id: $('Callback context').first().json.run_id,\n    attempt: $('Callback context').first().json.attempt,\n    step_key: 'qc',\n    status: 'failed',\n    error: JSON.stringify($json.failures || ['QC failed']),\n  },\n} };\n",
+        "jsCode": "\nconst ctx = $('Callback context').first().json || {};\nconst qc = $json || {};\nconst payload = {\n  event: 'run.failed',\n  run_id: ctx.run_id,\n  attempt: Number(ctx.attempt || 1),\n  step_key: 'qc',\n  status: 'failed',\n  delivery_id: `${ctx.run_id || 'run'}-qc-failed-${$execution.id}`,\n  error: JSON.stringify(qc.failures || ['QC failed']),\n};\nreturn [{ json: { payload, callback_url: ctx.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "5961422184633983729"
+      "id": "14849479249081705809"
     },
     {
-      "name": "Terminal",
+      "name": "Full approval",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2860,
+        -120
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUB_APPROVAL__"
+        },
+        "workflowName": "",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "14563043794043965397"
+    },
+    {
+      "name": "Approval callback",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1340,
-        120
+        3080,
+        -120
       ],
       "parameters": {
-        "jsCode": "\nconst base = $json.event || 'publish.requested';\nconst step = $json.step_key || (base === 'publish.requested' || base === 'run.completed' ? 'publish' : 'error');\nconst payload = { ...($json.payload || {}), event: base, run_id: $json.run_id, attempt: $json.attempt,\n  step_key: step, status: $json.status || (base === 'run.failed' ? 'failed' : 'blocked') };\nreturn [{ json: { event: base, payload, callback_url: $json.callback_url } }];\n",
+        "jsCode": "\nconst approval = $json || {};\nconst payload = {\n  ...(approval.payload || {}),\n  delivery_id: `${approval.payload?.run_id || 'run'}-approval-${approval.payload?.attempt || 1}`,\n};\nreturn [{ json: { payload, callback_url: approval.callback_url } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "8453497912162934051"
+      "id": "17924348164581641166"
     },
     {
-      "name": "Callback",
+      "name": "Send approval callback",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
-        1560,
-        120
+        3300,
+        -120
       ],
       "parameters": {
-        "workflowId": "__CALLBACK_HELPER__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__CALLBACK_HELPER__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "2177777198658944669"
+      "id": "15409048712439588264"
     },
     {
-      "name": "Respond",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "name": "Send failure callback",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
       "position": [
-        1780,
-        120
+        3080,
+        220
       ],
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ ok: true, run_id: $json.run_id, status: $json.status || 'awaiting_approval' }) }}",
-        "options": {}
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__CALLBACK_HELPER__"
+        },
+        "workflowName": "",
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "6352101031407672175"
+      "id": "5676337264268747527"
     }
   ],
   "connections": {
@@ -481,7 +572,12 @@
       "main": [
         [
           {
-            "node": "Demo fast path",
+            "node": "Run started",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Full analyze",
             "type": "main",
             "index": 0
           }
@@ -489,22 +585,16 @@
         []
       ]
     },
-    "Demo fast path": {
+    "Run started": {
       "main": [
         [
           {
-            "node": "Full analyze",
+            "node": "Send started callback",
             "type": "main",
             "index": 0
           }
         ],
-        [
-          {
-            "node": "Render",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Full analyze": {
@@ -595,6 +685,42 @@
       "main": [
         [
           {
+            "node": "Render callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Render callback": {
+      "main": [
+        [
+          {
+            "node": "Send render callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send render callback": {
+      "main": [
+        [
+          {
+            "node": "Restore QC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Restore QC": {
+      "main": [
+        [
+          {
             "node": "QC passed",
             "type": "main",
             "index": 0
@@ -607,7 +733,7 @@
       "main": [
         [
           {
-            "node": "Approval",
+            "node": "Full approval",
             "type": "main",
             "index": 0
           }
@@ -625,7 +751,7 @@
       "main": [
         [
           {
-            "node": "Terminal",
+            "node": "Send failure callback",
             "type": "main",
             "index": 0
           }
@@ -633,11 +759,11 @@
         []
       ]
     },
-    "Approval": {
+    "Full approval": {
       "main": [
         [
           {
-            "node": "Wait for approval",
+            "node": "Approval callback",
             "type": "main",
             "index": 0
           }
@@ -645,47 +771,11 @@
         []
       ]
     },
-    "Wait for approval": {
+    "Approval callback": {
       "main": [
         [
           {
-            "node": "Publish",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "Publish": {
-      "main": [
-        [
-          {
-            "node": "Terminal",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "Terminal": {
-      "main": [
-        [
-          {
-            "node": "Callback",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "Callback": {
-      "main": [
-        [
-          {
-            "node": "Respond",
+            "node": "Send approval callback",
             "type": "main",
             "index": 0
           }
@@ -697,7 +787,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

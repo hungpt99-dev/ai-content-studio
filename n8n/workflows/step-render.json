@@ -3,14 +3,16 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "7834534892149596018"
     },
     {
       "name": "Render",
@@ -22,20 +24,26 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://100.97.201.97:8788/render-script",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "httpHeaderAuth": {
-          "name": "Top5 Render"
+        "url": "={{ $env.RENDERER_URL ? ($env.RENDERER_URL + '/render-script') : 'http://renderer:8080/render-script' }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 900000
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, script: $json.script, storyboard: $json.storyboard, assets: $json.assets, audio_path: $json.audio_path || null, width: 1080, height: 1920, fps: 30 }) }}",
-        "options": {
-          "timeout": 900000
+        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, script: $json.script || {}, storyboard: $json.storyboard || {}, assets: $json.assets || [], audio_path: $json.audio_path || null, require_audio: true, width: 1080, height: 1920, fps: 30 }) }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + ($env.RENDERER_TOKEN || '') }}"
+            }
+          ]
         }
       },
-      "id": "2909534571105762772"
+      "id": "8492719167339251650"
     },
     {
       "name": "Return",
@@ -46,10 +54,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst out = $json.render_output || $json || {};\nreturn [{ json: { ok: out.ok !== false, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];\n",
+        "jsCode": "\nconst input = $('Start').first().json || {};\nconst out = $json || {};\nreturn [{ json: { ...input, ok: out.ok !== false && out.qc_pass !== false, render_output: out,\n  content_id: input.content_id, template_id: input.template_id, callback_url: input.callback_url,\n  project_id: input.project_id, run_id: input.run_id, attempt: input.attempt } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "5664223643777277774"
+      "id": "2878760300842763046"
     }
   ],
   "connections": {
@@ -79,7 +87,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

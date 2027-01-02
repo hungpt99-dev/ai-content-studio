@@ -3,60 +3,34 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
-    },
-    {
-      "name": "Fetch spec",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        220,
-        -100
-      ],
       "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
-        "authentication": "none",
-        "options": {
-          "timeout": 30000
-        }
+        "inputSource": "passthrough"
       },
-      "id": "3500344473659556269"
+      "id": "7834534892149596018"
     },
     {
       "name": "Build storyboard",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
-        -100
+        220,
+        0
       ],
       "parameters": {
-        "jsCode": "\nconst script = $json.script || {};\nconst spec = $json.spec || {};\nconst shots = spec.shots || [];\nconst scenes = (script.scenes || []).map((s, i) => ({\n  id: s.id || `s${i + 1}`,\n  start: Number(s.start) || 0,\n  dur: Number(s.dur) || 8,\n  narration: s.narration || \"\",\n  subtitle: s.subtitle || \"\",\n  title: s.title || s.subtitle || `Shot ${i + 1}`,\n  visual: s.visual || shots[i]?.method || \"template\",\n  bullets: s.bullets || [],\n  settings: shots[i]?.settings || {},\n}));\nreturn [{ json: { ok: true, storyboard: { scenes, notes: [] },\n  script, content_id: $json.content_id, template_id: $json.template_id, topic: $json.topic, callback_url: $json.callback_url } }];\n"
+        "jsCode": "\nconst input = $json || {};\nconst script = input.script || {};\nconst spec = input.spec || {};\nconst shots = spec.shots || [];\nconst scenes = (script.scenes || []).map((scene, index) => ({\n  id: scene.id || `s${index + 1}`,\n  start: Number(scene.start) || 0,\n  dur: Number(scene.dur) || 6,\n  narration: scene.narration || \"\",\n  subtitle: scene.subtitle || scene.narration || \"\",\n  title: scene.title || scene.subtitle || `Shot ${index + 1}`,\n  visual: scene.visual || shots[index]?.method || \"text_card\",\n  bullets: scene.bullets || [],\n  captions: scene.captions || [],\n  settings: shots[index]?.settings || {},\n}));\nreturn [{ json: { ...input, ok: true, storyboard: { scenes, notes: [] }, script } }];\n",
+        "mode": "runOnceForAllItems"
       },
-      "id": "6238889108306659869"
+      "id": "15116156813786955664"
     }
   ],
   "connections": {
     "Start": {
-      "main": [
-        [
-          {
-            "node": "Fetch spec",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch spec": {
       "main": [
         [
           {
@@ -71,7 +45,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

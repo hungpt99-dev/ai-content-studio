@@ -148,7 +148,7 @@ There is no separate docs site yet; this README is the canonical guide. The tabl
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `STUDIO_SECRET_KEY` | Yes | Session/JWT signing; at least 32 characters. |
-| `STUDIO_ENCRYPTION_KEY` | Yes | Encryption for provider/secret material; 64 hex characters. |
+| `STUDIO_ENCRYPTION_KEY` | Yes | Encryption for provider/secret material; base64-encoded 32-byte key (`openssl rand -base64 32`). Legacy 64-hex values are accepted for existing installs. |
 | `DATABASE_URL` | Yes | PostgreSQL DSN targeting `n8n_content` with `search_path=studio`. |
 | `RENDERER_URL` | In practice | Renderer base URL, e.g. `http://100.97.201.97:8788`. |
 | `RENDERER_TOKEN_FILE` | In practice | Path to the renderer bearer token. |

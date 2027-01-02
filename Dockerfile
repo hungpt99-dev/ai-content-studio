@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DATA_DIR=/opt/ai-studio/data
 
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 fonts-dejavu-core espeak-ng \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

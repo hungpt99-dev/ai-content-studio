@@ -34,14 +34,18 @@ def test_orchestrator_renders_and_all_steps_exist():
     assert "n8n-nodes-base.executeWorkflow" in types
     render = load("step-render.json")
     assert any(n["type"] == "n8n-nodes-base.httpRequest" for n in render["nodes"])
-    placeholders = {
-        n["parameters"].get("workflowId")
-        for n in orch["nodes"]
-        if n["type"] == "n8n-nodes-base.executeWorkflow"
-    }
+    placeholders = set()
+    for node in orch["nodes"]:
+        if node["type"] != "n8n-nodes-base.executeWorkflow":
+            continue
+        value = node["parameters"].get("workflowId")
+        if isinstance(value, dict):
+            value = value.get("value")
+        placeholders.add(value)
     assert {"__SUB_ANALYZE__", "__SUB_RESEARCH__", "__SUB_SCRIPT__", "__SUB_ASSETS__",
             "__SUB_STORYBOARD__", "__SUB_TTS__", "__SUB_RENDER__", "__SUB_QC__",
-            "__SUB_APPROVAL__", "__SUB_PUBLISH__", "__CALLBACK_HELPER__"} <= placeholders
+            "__SUB_APPROVAL__", "__CALLBACK_HELPER__"} <= placeholders
+    assert any(n["name"] == "Run started" for n in orch["nodes"])
     # Every placeholder has a subworkflow file/manifest entry.
     manifest = json.loads((N8N / "manifest.json").read_text())
     file_names = {json.loads((N8N / w["file"]).read_text())["name"] for w in manifest["workflows"]}
@@ -59,10 +63,16 @@ def test_orchestrator_renders_and_all_steps_exist():
 def test_render_and_callback_signing_contract():
     render = load("step-render.json")
     blob = json.dumps(render)
-    assert "100.97.201.97:8788/render" in blob
+    assert "http://renderer:8080/render-script" in blob
+    orch = load("orchestrator.json")
+    script_blob = json.dumps(load("step-script.json"))
+    assert "$env.LLM_BASE_URL" in script_blob and "$env.LLM_MODEL" in script_blob
+    assert "httpHeaderAuth" in script_blob and "AI Gateway" in script_blob
+    assert "100.97.201.97" not in script_blob
     callback = load("callback.json")
     cb_blob = json.dumps(callback)
-    assert "createHmac" in cb_blob and "sha256=" in cb_blob
+    assert "hmacSha256" in cb_blob and "sha256=" in cb_blob
+    assert "require('crypto')" not in cb_blob
     assert "X-N8N-Signature" in cb_blob and "X-N8N-Timestamp" in cb_blob
 
 

@@ -52,7 +52,7 @@ class StyleAnalysisTests(unittest.TestCase):
         cls.video_bytes = cls.video.read_bytes()
 
         os.environ["STUDIO_SECRET_KEY"] = "k" * 40
-        os.environ["STUDIO_ENCRYPTION_KEY"] = "e" * 40
+        os.environ["STUDIO_ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
         # app.db creates its engine at import; point it at an unreachable Postgres so no
         # SQLite pragma listener/pool settings interfere, and use a dedicated SQLite
         # engine/session below for all test persistence.

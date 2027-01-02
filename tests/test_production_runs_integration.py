@@ -11,22 +11,17 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import uuid
 
-import pytest
+from sqlalchemy import select
 
-# Point the app at the disposable test database before importing app.db.
-os.environ.setdefault("DATABASE_URL", os.environ.get("DATABASE_URL", ""))
-os.environ["DATABASE_URL"] = os.environ["DATABASE_URL"].replace("/n8n_content", "/n8n_content_test")
-os.environ.setdefault("N8N_CALLBACK_SECRET", "test-callback-secret")
-os.environ.setdefault("N8N_WEBHOOK_SECRET", "test-webhook-secret")
-
-from sqlalchemy import select  # noqa: E402
-
-from app.db import SessionLocal  # noqa: E402
-from app.models import ContentItem, ContentVersion, Project, User, VideoVersion  # noqa: E402
-from app.services import n8n_runs as nr  # noqa: E402
+from app.config import N8N_CALLBACK_SECRET, RENDERS_DIR
+from app.db import SessionLocal
+from app.main import _ensure_schema
+from app.models import ContentItem, ContentVersion, Org, Project, QCReport, User, VideoVersion
+from app.services import n8n_runs as nr
 
 
 def _sign(payload: dict, secret: str) -> tuple[bytes, str, str]:
@@ -43,13 +38,27 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
         posted["payload"] = payload
         return 200, {"id": "test-exec-1"}
     monkeypatch.setattr(nr, "_post_json", fake_post)
+    suffix = uuid.uuid4().hex[:10]
+    render_dir = RENDERS_DIR / f"integration-{suffix}"
+    render_dir.mkdir(parents=True, exist_ok=True)
+    video_file = render_dir / "video.mp4"
+    video_file.write_bytes(b"test video bytes")
     db = SessionLocal()
+    _ensure_schema()
     try:
-        user = db.scalar(select(User).where(User.email == "admin@home.arpa"))
-        project = db.scalar(select(Project).limit(1))
-        content = db.scalar(select(ContentItem).where(ContentItem.project_id == project.id).limit(1))
-        if not (user and project and content):
-            pytest.skip("seed data not available in test database")
+        org = Org(name=f"Test Org {suffix}", slug=f"test-org-{suffix}")
+        db.add(org)
+        db.flush()
+        user = User(org_id=org.id, email=f"test-{suffix}@example.test", password_hash="x",
+                    display_name="Tester", global_role="owner")
+        db.add(user)
+        db.flush()
+        project = Project(name=f"Test Project {suffix}", slug=f"test-project-{suffix}", org_id=org.id)
+        db.add(project)
+        db.flush()
+        content = ContentItem(project_id=project.id, title="Integration test content", status="IDEA_CREATED")
+        db.add(content)
+        db.commit()
 
         token = "testtoken-" + uuid.uuid4().hex
         run = nr.create_run(
@@ -102,9 +111,10 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
         cb("step.started", d(3.3), step_key="render", order_index=6, status="running")
         cb("step.completed", d(4), step_key="render", order_index=6, status="succeeded",
            output={
-               "video_path": "/opt/top5-render/renders/58eaf6d4-8db1-45d6-9264-eeb8e54e6a42-1798597449368/video.mp4",
+               "video_path": str(video_file),
                "width": 1080, "height": 1920, "duration_seconds": 80.0,
                "qc_pass": True, "render_hash": "deadbeef",
+               "qc": {"pass": True, "checks": {"has_audio": True}},
            })
         cb("approval.requested", d(5), step_key="approval", order_index=8, status="waiting")
         cb("approval.resolved", d(6), step_key="approval", order_index=8, status="running",
@@ -140,9 +150,13 @@ def test_run_callback_flow_and_duplicate_delivery(monkeypatch):
         assert cv.script.get("hook") == "Generated hook", cv.script
         assert cv.storyboard.get("scenes"), cv.storyboard
         assert cv.assets, cv.assets
+        qc = db.scalar(select(QCReport).where(QCReport.video_version_id == versions[-1].id))
+        assert qc is not None and qc.status == "passed"
+        assert versions[-1].filesize_bytes == len(b"test video bytes")
 
         # Clean up the run cascade; leave the test DB otherwise disposable.
         db.delete(run2)
         db.commit()
     finally:
         db.close()
+        shutil.rmtree(render_dir, ignore_errors=True)

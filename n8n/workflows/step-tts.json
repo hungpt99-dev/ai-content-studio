@@ -3,45 +3,61 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "7834534892149596018"
     },
     {
-      "name": "Fetch spec",
+      "name": "Synthesize speech",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         220,
-        -100
+        0
       ],
       "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+        "method": "POST",
+        "url": "={{ $env.STUDIO_BASE_URL ? ($env.STUDIO_BASE_URL + '/api/pipeline/tts') : 'http://studio-api:8000/api/pipeline/tts' }}",
         "authentication": "none",
         "options": {
-          "timeout": 30000
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content_id: $json.content_id, storyboard: $json.storyboard || null, script: $json.script || null }) }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Studio-Token",
+              "value": "={{ $env.STUDIO_WEBHOOK_SECRET }}"
+            }
+          ]
         }
       },
-      "id": "3500344473659556269"
+      "id": "4188156894620319655"
     },
     {
-      "name": "Build audio plan",
+      "name": "Return",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         440,
-        -100
+        0
       ],
       "parameters": {
-        "jsCode": "\nconst spec = $json.spec || {};\nconst storyboard = $json.storyboard || {};\nconst audio = spec.audio_style || {};\nconst voice = audio.voice || audio.voice_name || null;\nconst narration = (storyboard.scenes || []).map((s) => s.narration || \"\").join(\"\\n\");\nreturn [{ json: {\n  ok: true,\n  voice,\n  narration,\n  audio_path: null,\n  tts_status: \"no_tts_engine\",\n  tts_engine: \"none\",\n  message: \"No TTS engine/voice is configured in this build; render uses a silent audio bed.\",\n  storyboard,\n  script: $json.script,\n  assets: $json.assets,\n  content_id: $json.content_id,\n  template_id: $json.template_id,\n  topic: $json.topic,\n  callback_url: $json.callback_url,\n} };\n"
+        "jsCode": "\nconst input = $('Start').first().json || {};\nconst resp = $json || {};\nif (resp.ok === false) {\n  throw new Error(`tts_failed: ${resp.error_code || 'tts_failed'}: ${resp.message || 'TTS synthesis failed'}`);\n}\nreturn [{ json: { ...input, ...resp, ok: true,\n  content_id: input.content_id, template_id: input.template_id, topic: input.topic,\n  project_id: input.project_id, callback_url: input.callback_url,\n  script: input.script, storyboard: input.storyboard, assets: input.assets } }];\n",
+        "mode": "runOnceForAllItems"
       },
-      "id": "5102497587841282087"
+      "id": "2878760300842763046"
     }
   ],
   "connections": {
@@ -49,18 +65,18 @@
       "main": [
         [
           {
-            "node": "Fetch spec",
+            "node": "Synthesize speech",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch spec": {
+    "Synthesize speech": {
       "main": [
         [
           {
-            "node": "Build audio plan",
+            "node": "Return",
             "type": "main",
             "index": 0
           }
@@ -71,7 +87,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

@@ -3,60 +3,34 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
-    },
-    {
-      "name": "Fetch spec",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        220,
-        -100
-      ],
       "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
-        "authentication": "none",
-        "options": {
-          "timeout": 30000
-        }
+        "inputSource": "passthrough"
       },
-      "id": "3500344473659556269"
+      "id": "7834534892149596018"
     },
     {
       "name": "Build assets",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
-        -100
+        220,
+        0
       ],
       "parameters": {
-        "jsCode": "\nconst spec = $json.spec || {};\nconst shots = spec.shots || [];\nconst assets = shots.map((s, i) => ({\n  id: `asset_${i}`,\n  kind: \"image\",\n  label: s.label || `Shot ${i + 1}`,\n  prompt: s.prompts?.global_prompt || spec.prompts?.global_prompt || \"\",\n  settings: s.settings || {},\n  source: \"template_placeholder\",\n}));\nreturn [{ json: {\n  ok: true,\n  assets,\n  notes: [\"Placeholder assets generated from the style spec. No AI image/video provider is configured in this build.\"],\n  content_id: $json.content_id,\n  template_id: $json.template_id,\n  topic: $json.topic,\n  callback_url: $json.callback_url,\n} };\n"
+        "jsCode": "\nconst input = $json || {};\nconst spec = input.spec || {};\nconst shots = spec.shots || input.shots || [];\nconst assets = shots.map((shot, index) => ({\n  id: `card_${index}`,\n  kind: \"text_card\",\n  label: shot.label || `Shot ${index + 1}`,\n  source: \"generated_text_card\",\n  prompt: shot.prompts?.global_prompt || spec.prompts?.global_prompt || \"\",\n  settings: shot.settings || {},\n}));\nreturn [{ json: { ...input, ok: true, assets,\n  notes: [\"Text/caption renderer uses generated scene cards; no external image assets are required.\"] } }];\n",
+        "mode": "runOnceForAllItems"
       },
-      "id": "7450148621420392349"
+      "id": "6209056617379722606"
     }
   ],
   "connections": {
     "Start": {
-      "main": [
-        [
-          {
-            "node": "Fetch spec",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch spec": {
       "main": [
         [
           {
@@ -71,7 +45,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

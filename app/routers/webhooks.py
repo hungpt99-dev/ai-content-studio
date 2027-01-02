@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -21,13 +22,14 @@ EVENTS = {"render.completed", "render.failed", "publish.published", "publish.fai
 
 
 class EndpointIn(BaseModel):
+    name: str | None = Field(default=None, max_length=160)
     url: str
     events: list[str] = Field(min_length=1)
     secret: str | None = None
 
 
 class TestIn(BaseModel):
-    endpoint_id: str
+    endpoint_id: str | None = None
 
 
 def _get(db, user: User, endpoint_id: uuid.UUID) -> WebhookEndpoint:
@@ -41,8 +43,8 @@ def _get(db, user: User, endpoint_id: uuid.UUID) -> WebhookEndpoint:
 def list_endpoints(user: User = Depends(current_user), db=Depends(get_db)):
     rows = db.scalars(select(WebhookEndpoint).where(WebhookEndpoint.org_id == user.org_id)
                      .order_by(WebhookEndpoint.created_at)).all()
-    return {"items": [{"id": str(r.id), "url": r.url, "events": r.events, "is_active": r.is_active,
-                      "created_at": r.created_at} for r in rows]}
+    return {"items": [{"id": str(r.id), "name": r.name, "url": r.url, "events": r.events,
+                      "is_active": r.is_active, "created_at": r.created_at} for r in rows]}
 
 
 @router.post("")
@@ -50,17 +52,21 @@ def create_endpoint(body: EndpointIn, request: Request, user: User = Depends(cur
     unknown = set(body.events) - EVENTS
     if unknown:
         raise HTTPException(400, {"code": "unknown_event", "events": sorted(unknown)})
-    row = WebhookEndpoint(org_id=user.org_id, url=body.url, secret=encrypt_secret(body.secret or uuid.uuid4().hex),
+    name = (body.name or "").strip() or (urlparse(body.url).hostname or body.url)[:160] or "Webhook"
+    row = WebhookEndpoint(org_id=user.org_id, name=name, url=body.url,
+                         secret=encrypt_secret(body.secret or uuid.uuid4().hex),
                          events=body.events, is_active=True)
     db.add(row)
     db.flush()
-    audit(db, user, "webhooks.create", "webhook_endpoint", row.id, str(user.org_id), {"events": body.events}, request)
+    audit(db, user, "webhooks.create", "webhook_endpoint", row.id, str(user.org_id),
+          {"name": name, "events": body.events}, request)
     db.commit()
-    return {"id": str(row.id), "status": "created"}
+    return {"id": str(row.id), "name": name, "status": "created"}
 
 
 @router.post("/{endpoint_id}/test")
-def test_endpoint(endpoint_id: str, body: TestIn, request: Request, user: User = Depends(current_user), db=Depends(get_db)):
+def test_endpoint(endpoint_id: str, request: Request, body: TestIn | None = None,
+                  user: User = Depends(current_user), db=Depends(get_db)):
     try:
         endpoint = _get(db, user, uuid.UUID(endpoint_id))
         delivery = WebhookDelivery(endpoint_id=endpoint.id, event="test",

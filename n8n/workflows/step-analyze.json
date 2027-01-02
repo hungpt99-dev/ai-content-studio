@@ -3,17 +3,19 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "7834534892149596018"
     },
     {
-      "name": "Fetch spec",
+      "name": "Load template",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -21,46 +23,41 @@
         0
       ],
       "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/spec` }}",
+        "method": "POST",
+        "url": "={{ $env.STUDIO_BASE_URL ? ($env.STUDIO_BASE_URL + '/api/pipeline/template') : 'http://studio-api:8000/api/pipeline/template' }}",
         "authentication": "none",
         "options": {
           "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ template_id: $json.template_id || null }) }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Studio-Token",
+              "value": "={{ $env.STUDIO_WEBHOOK_SECRET }}"
+            }
+          ]
         }
       },
-      "id": "3500344473659556269"
-    },
-    {
-      "name": "Fetch shots",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        440,
-        0
-      ],
-      "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/style-templates/` + $json.template_id + `/shots` }}",
-        "authentication": "none",
-        "options": {
-          "timeout": 30000
-        }
-      },
-      "id": "7256296912520289770"
+      "id": "17038962670138759807"
     },
     {
       "name": "Return",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
+        440,
         0
       ],
       "parameters": {
-        "jsCode": "\nconst t = $json.template_id || $json.templateId || null;\nif (!t) return [{ json: { ok: false, error_code: 'template_required', message: 'A style template id is required for analysis.' } }];\nconst spec = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/spec` });\nconst shots = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/style-templates/${t}/shots` });\nreturn [{ json: { ok: true, template_id: t, content_id: $json.content_id, project_id: $json.project_id, callback_url: $json.callback_url, spec: spec.spec || spec, shots: shots.items || [], unknowns: (spec.spec?.unknowns || []) } }];\n",
+        "jsCode": "\nconst input = $('Start').first().json || {};\nconst resp = $json || {};\nif (resp.ok === false) throw new Error(`template_load_failed: ${resp.error_code || 'template_failed'}: ${resp.message || 'template not found'}`);\nreturn [{ json: { ...input, ...resp, ok: true, spec: resp.spec || {}, shots: resp.shots || resp.spec?.shots || [] } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "5664223643777277774"
+      "id": "2878760300842763046"
     }
   ],
   "connections": {
@@ -68,25 +65,14 @@
       "main": [
         [
           {
-            "node": "Fetch spec",
+            "node": "Load template",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch spec": {
-      "main": [
-        [
-          {
-            "node": "Fetch shots",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch shots": {
+    "Load template": {
       "main": [
         [
           {
@@ -101,7 +87,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

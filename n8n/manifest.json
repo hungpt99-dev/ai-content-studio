@@ -5,104 +5,104 @@
       "file": "workflows/step-analyze.json",
       "name": "step-analyze",
       "version": "1.0.0",
-      "sha256": "7cc3c10ae2f1bcc51a5ccbbdf44d129b027837017ada5d8efa6f1a2d342aa233",
-      "body_sha256": "0fcbded788f6ed3a87c77a3d9278f3d42bca2bad5b13ccf11b613ecd97fc611e",
+      "sha256": "c855c9a4a63dcfdcab7dc657b92ebf7965e235101779040e9a27b4b3046e4597",
+      "body_sha256": "384477148528f16bd20f8f1ede55440ca846257eee67dd0405b69fb9447a6d68",
       "active": false
     },
     {
       "file": "workflows/step-research.json",
       "name": "step-research",
       "version": "1.0.0",
-      "sha256": "faa50a2420836bcf8f7eb7ab9db408ab9bfb069925015c2e61df531c206c4787",
-      "body_sha256": "888be02584bf3153d2adbf9684c0f7cf09880731f8e308ecbe097e277d65a837",
+      "sha256": "38a67afc267e7627eb50330de2780311c708682d97402e94f7b97d4600e002e8",
+      "body_sha256": "9287a02c9f6f86d2ef09f5255718aff801793ffb4b120e5b4f659ab4d375a5de",
       "active": false
     },
     {
       "file": "workflows/step-script.json",
       "name": "step-script",
       "version": "1.0.0",
-      "sha256": "99095155203562e3be245e71e4e0639c4cef8703e03719ec4d3f90ab17c88980",
-      "body_sha256": "31acfbb4008d30bd700412792601fc4ae2c4b531b0bf5a9a4dbe1981f0340a3e",
+      "sha256": "4f98bc717617d30849dc798954a75dea1af984fd3fdb6663a8db1b6fcb15deae",
+      "body_sha256": "c92761831a7a4681da9ce430655f52c9fa8c10ad8f64481f8fbfd3950e17df82",
       "active": false
     },
     {
       "file": "workflows/step-assets.json",
       "name": "step-assets",
       "version": "1.0.0",
-      "sha256": "8e38734101bda08abf43a8286a0e6f4fcbc5eb02bef64403f16c7105cdd6d5ad",
-      "body_sha256": "bf93e9335ad693562cd606aa935f6ad8e75174b5b6fa03998f95b35bba7e52ae",
+      "sha256": "5933ac329761fcf12ae6208dae7eda0b2e986bc340a06490ac1a0d56ad7d94cd",
+      "body_sha256": "fe6636b5c2c34a23131fd8d1c4f021dfb8dce01d49b254697fe77870a938a31a",
       "active": false
     },
     {
       "file": "workflows/step-storyboard.json",
       "name": "step-storyboard",
       "version": "1.0.0",
-      "sha256": "52798d0841dbc4825a3c3ba3836315d74328625db2d56dd6613c56aaa0b62b72",
-      "body_sha256": "9526ed5cb1f55339d1f6f3d9df235b0e1020bcafba1da36f1a393bb1435acd11",
+      "sha256": "d0c0da2bfec4fbda6feb2b41eed5dfaf8b2cf921fb847d40fdc31cd99b587e21",
+      "body_sha256": "5e21bc80d1dbba1fe49f88ff38773690bf0005300894b1c6ecadbe5c31dcd77a",
       "active": false
     },
     {
       "file": "workflows/step-tts.json",
       "name": "step-tts",
       "version": "1.0.0",
-      "sha256": "754a5aa1729a82c299b15e7bc7bee171d9f645614c6c10febce91faa10036d8a",
-      "body_sha256": "4a8ed22e8350512c87ce0332221e36a59e4b0558a2eb8793d4d541b012ccc75b",
+      "sha256": "069ecc47d7e574b213eb792ff979f516e86aee68c466afd170f4f293da9efe48",
+      "body_sha256": "8ff7b69fa1ccf0a1013e22e3dd837d2fb241f1852a2f4976ad4b8f23b526cb59",
       "active": false
     },
     {
       "file": "workflows/step-render.json",
       "name": "step-render",
       "version": "1.0.0",
-      "sha256": "dac73dcf0ea9e9ac8283f5d72179105e2eed7b8e844eea9c7207fe10cbac0065",
-      "body_sha256": "225b96c857023deec606b03d9c94fcb2cbae5740fdc9adfc8788639aebff6076",
+      "sha256": "5a1397ccab7b8f744d12e4a12edc960a6810e1beba81a21268ff77e86c3341ff",
+      "body_sha256": "316de12f52e6bdcb915b785174a64c931b9c03270aa002f92e6190c6c0ef0a8d",
       "active": false
     },
     {
       "file": "workflows/step-qc.json",
       "name": "step-qc",
       "version": "1.0.0",
-      "sha256": "1337891ee5ec6c39c9b4d023dc062c007edf74de068230b96cb6fdc9a7cd6bd8",
-      "body_sha256": "449222df6ef20cff546f74cd07c19d6a283ad9004ab560f7d9ab0702953bfe08",
+      "sha256": "02fa6eecda9431f14c730f72699b42f050d5d2c5c379715f7a9cfc8064ba5b3b",
+      "body_sha256": "32e7c98d160bc4811c92536a827b4ae7f56c67cc1883ef1cd1f1b4cb630b6566",
       "active": false
     },
     {
       "file": "workflows/step-approval.json",
       "name": "step-approval",
       "version": "1.0.0",
-      "sha256": "5ebadd629d1aed99d926b46de6562b2e5374176c2650b57b9c94a2043338d380",
-      "body_sha256": "2ffd78f9784cff86b96a5960c2e872c610788e4d382c7b63e7d232f1e8b66538",
+      "sha256": "1a5183103b8083ae8cac16a6762e7ccf873df8542c132eb32a88b4026b292936",
+      "body_sha256": "29ee62eab8ac956edb08c95eaa1d3ed2cf4b656954d18f56157bfe8bdc809485",
       "active": false
     },
     {
       "file": "workflows/step-publish.json",
       "name": "step-publish",
       "version": "1.0.0",
-      "sha256": "f1ad061f11b39715c424f2bd6e069445236c2589e98b8686617b51f6fa2eaa28",
-      "body_sha256": "fcfba48f7411ccfcbdd40f2453fee3d98e88551c0de0e56d1a3856c3afcad80b",
+      "sha256": "c5f6504d45084af29580f913dcd6d4a1b0561321fbf77d3feffc5a06c97d4c06",
+      "body_sha256": "8ed3d4e35c6f7052d5e83f78e0d403ee3abd09fd4f86f1b6bf540c5d033479ef",
       "active": false
     },
     {
       "file": "workflows/callback.json",
       "name": "callback-signer",
       "version": "1.0.0",
-      "sha256": "2932cd8b09b56aa6d21c872657090160b0765e521b6ea681838292361f7b430b",
-      "body_sha256": "a0c04286513bf3a879c71f2e037299716eb0410f05d89f7d6e16b04bf5f23370",
+      "sha256": "8f560e14a277369bb9e544ff5a4e507878f6cb9dae4c1fce96743b9d6f8a2482",
+      "body_sha256": "8a16c20f66e5c23416e3d2a5ddbfee50999defd416430cbc79085f1b7c6f2c25",
       "active": false
     },
     {
       "file": "workflows/orchestrator.json",
       "name": "Top 5 Review \u2014 n8n orchestrator",
       "version": "1.0.0",
-      "sha256": "61ff96950b9330b03553ad81e4f48b5e2d295e511842e3afbed248d60f0d8a66",
-      "body_sha256": "441971af7fa34568f53637a0be3e6c7f0fef523b26b1ee6c826acf7ed7bcc4a9",
+      "sha256": "8f8cee2a3b9d8124ec415f801a5b127abef7fc66e55c0e3cdf60c39b7c81fa23",
+      "body_sha256": "8599ec2b33ee72b1355eb367ccb48acba8eadc5767977de82467688657a88b1b",
       "active": false
     },
     {
       "file": "workflows/error.json",
       "name": "00 Error \u2014 Top 5 runs",
       "version": "1.0.0",
-      "sha256": "132cbe087671d0c0d27c48158dda369cf693c7b21b7b270b83070e7cb05c4b24",
-      "body_sha256": "6367cb136ec5730bf2b029721e26cabb75ba78e8242405fa86294ee4fd3ae2a0",
+      "sha256": "92eda705f813b07616ee7341e420fe5a3be53c76400174652d0aeb62929101dc",
+      "body_sha256": "d7c4d03ff57d80c3984a98363b5b5845fca46a973c03aa04dd75884df7af46ac",
       "active": false
     }
   ]

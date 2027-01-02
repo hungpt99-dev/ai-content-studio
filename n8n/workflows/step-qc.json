@@ -3,14 +3,16 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "7834534892149596018"
     },
     {
       "name": "Return",
@@ -21,10 +23,10 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst out = $json.render_output || {};\nconst failures = [];\nif (!out.video_path) failures.push('missing video_path');\nif (out.qc_pass === false) failures.push('renderer qc_pass=false');\nreturn [{ json: { ok: failures.length === 0, failures, render_output: out, content_id: $json.content_id, template_id: $json.template_id, callback_url: $json.callback_url } }];\n",
+        "jsCode": "\nconst input = $('Start').first().json || {};\nconst out = input.render_output || {};\nconst failures = [];\nif (!out.video_path && !out.file) failures.push('missing video_path');\nif (out.qc_pass === false) failures.push('renderer qc_pass=false');\nif (Array.isArray(out.qc_failures_detail)) failures.push(...out.qc_failures_detail);\nreturn [{ json: { ...input, ok: failures.length === 0, failures, render_output: out } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "5664223643777277774"
+      "id": "2878760300842763046"
     }
   ],
   "connections": {
@@ -43,7 +45,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},
