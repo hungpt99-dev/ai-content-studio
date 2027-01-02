@@ -3,61 +3,34 @@
   "nodes": [
     {
       "name": "Start",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
       "position": [
         0,
         0
       ],
-      "parameters": {},
-      "id": "2731199559879928831"
-    },
-    {
-      "name": "Load content",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        220,
-        0
-      ],
       "parameters": {
-        "method": "GET",
-        "url": "={{ `http://ai-studio:8000/api/content/` + $json.content_id }}",
-        "authentication": "none",
-        "options": {
-          "timeout": 30000
-        }
+        "inputSource": "passthrough"
       },
-      "id": "7634964338312644629"
+      "id": "7834534892149596018"
     },
     {
       "name": "Return",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        220,
         0
       ],
       "parameters": {
-        "jsCode": "\nconst content = await $http.request({ method: 'GET', url: `http://ai-studio:8000/api/content/${$json.content_id}` });\nreturn [{ json: { ok: true, content, content_id: $json.content_id, project_id: $json.project_id, template_id: $json.template_id, callback_url: $json.callback_url, spec: $json.spec || {}, shots: $json.shots || $json.spec?.shots || [], notes: [] } }];\n",
+        "jsCode": "\nconst input = $json || {};\nreturn [{ json: { ...input, ok: true, notes: [] } }];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "5664223643777277774"
+      "id": "2878760300842763046"
     }
   ],
   "connections": {
     "Start": {
-      "main": [
-        [
-          {
-            "node": "Load content",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Load content": {
       "main": [
         [
           {
@@ -72,7 +45,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

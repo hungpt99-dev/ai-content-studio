@@ -42,10 +42,16 @@ SUB_BY_PLACEHOLDER = {
 }
 
 
+def _stable_nodes(nodes: list[dict]) -> list[dict]:
+    """Ignore n8n-generated top-level webhookId values when comparing bodies."""
+    return [{key: value for key, value in node.items() if key != "webhookId"} for node in nodes]
+
+
 def body_hash(wf: dict) -> str:
-    return hashlib.sha256(json.dumps({"nodes": wf.get("nodes", []),
-                                     "connections": wf.get("connections", {})},
-                                    sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps({
+        "nodes": _stable_nodes(wf.get("nodes", [])),
+        "connections": wf.get("connections", {}),
+    }, sort_keys=True).encode()).hexdigest()
 
 
 class N8N:
@@ -84,14 +90,23 @@ class N8N:
             raise RuntimeError(f"list failed: {status} {data}")
         return data if isinstance(data, list) else data.get("data", [])
 
+    @staticmethod
+    def _payload(wf: dict) -> dict:
+        """n8n's public API rejects read-only fields such as id/active/versionId."""
+        return {
+            key: wf[key]
+            for key in ("name", "nodes", "connections", "settings", "staticData")
+            if key in wf
+        }
+
     def create(self, wf: dict) -> dict:
-        status, data = self._request("POST", "/api/v1/workflows", wf)
+        status, data = self._request("POST", "/api/v1/workflows", self._payload(wf))
         if status >= 300:
             raise RuntimeError(f"create failed: {status} {data}")
         return data
 
     def update(self, wf_id: str, wf: dict) -> dict:
-        status, data = self._request("PUT", f"/api/v1/workflows/{wf_id}", wf)
+        status, data = self._request("PUT", f"/api/v1/workflows/{wf_id}", self._payload(wf))
         if status >= 300:
             raise RuntimeError(f"update failed: {status} {data}")
         return data
@@ -117,7 +132,9 @@ def main() -> int:
     ap.add_argument("--api-key", default=os.environ.get("N8N_API_KEY"))
     ap.add_argument("--user", default=os.environ.get("N8N_USER"))
     ap.add_argument("--password", default=os.environ.get("N8N_PASSWORD"))
+    ap.add_argument("--mapping", default=os.environ.get("N8N_MAPPING_FILE", str(MAPPING)))
     args = ap.parse_args()
+    mapping_path = Path(args.mapping)
 
     manifest = json.loads(MANIFEST.read_text())
     entries = manifest["workflows"]
@@ -197,7 +214,7 @@ def main() -> int:
                 by_api_name[e["name"]] = updated
 
     if args.apply:
-        MAPPING.write_text(json.dumps({"ids": ids, "workflows": [
+        mapping_path.write_text(json.dumps({"ids": ids, "workflows": [
             {"name": e["name"], "id": ids.get(e["name"])} for e in entries
         ]}, indent=2) + "\n")
         print(f"imported/updated {len(actions)} workflow(s); all imported inactive.")

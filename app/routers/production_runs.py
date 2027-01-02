@@ -17,7 +17,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..deps import audit, current_user, require_project_role
-from ..models import ContentItem, Project, ProjectMember, Template, User
+from ..models import ContentItem, Project, ProjectMember, StyleTemplate, Template, User
+from ..config import STUDIO_CALLBACK_BASE_URL
 from ..services.n8n_runs import (
     RunError,
     notify_resume,
@@ -127,16 +128,21 @@ def start_run(body: CreateRunIn, request: Request, user: User = Depends(current_
     content = db.get(ContentItem, uuid.UUID(body.content_id)) if _uuid(body.content_id) else None
     if content is None or content.project_id != project.id:
         raise HTTPException(status_code=400, detail={"code": "content_not_in_project"})
+    template_version = body.template_version
     if body.template_id:
-        template = db.get(Template, uuid.UUID(body.template_id)) if _uuid(body.template_id) else None
-        if template is None:
+        tid = uuid.UUID(body.template_id) if _uuid(body.template_id) else None
+        template = db.get(Template, tid) if tid else None
+        style_template = db.get(StyleTemplate, tid) if tid and template is None else None
+        if template is None and style_template is None:
             raise HTTPException(status_code=404, detail={"code": "template_not_found"})
+        if style_template is not None:
+            template_version = style_template.current_version or template_version
     token = uuid.uuid4().hex + uuid.uuid4().hex
-    callback_url = str(request.base_url).rstrip("/") + f"/api/n8n/callbacks/{token}"
+    callback_url = STUDIO_CALLBACK_BASE_URL.rstrip("/") + f"/api/n8n/callbacks/{token}"
     try:
         run = create_run(
             db=db, project=project, content=content, user=user,
-            template_id=body.template_id, template_version=body.template_version,
+            template_id=body.template_id, template_version=template_version,
             topic=body.topic, assets=body.assets, idempotency_key=body.idempotency_key,
             callback_url=callback_url, callback_token=token,
         )
@@ -265,8 +271,10 @@ async def n8n_callback(token: str, request: Request, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail={"code": "invalid_json"})
     ok, message = apply_callback(db, run, payload, delivery_id=str(payload.get("delivery_id") or uuid.uuid4()),
                                signature_valid=valid)
-    status = 200 if ok or message in {"duplicate_delivery", "invalid_signature"} else 400
-    # Invalid signatures should not be acknowledged as success.
     if not valid:
         status = 401
+    elif message == "duplicate_delivery" or (message and not message.startswith("callback_error")):
+        status = 200
+    else:
+        status = 400
     return {"ok": status == 200, "duplicate": message == "duplicate_delivery", "message": message}

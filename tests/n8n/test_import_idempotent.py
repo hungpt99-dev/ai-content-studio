@@ -10,7 +10,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 IMPORT = ROOT / "n8n" / "import.py"
-MAPPING = ROOT / "n8n" / "mapping.json"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -57,22 +56,29 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, wf)
 
 
-def run_import(port: int, apply: bool) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, str(IMPORT), "--base-url", f"http://127.0.0.1:{port}"]
+def run_import(port: int, apply: bool, mapping: Path) -> subprocess.CompletedProcess:
+    cmd = [
+        sys.executable,
+        str(IMPORT),
+        "--base-url",
+        f"http://127.0.0.1:{port}",
+        "--mapping",
+        str(mapping),
+    ]
     if apply:
         cmd.append("--apply")
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
 
 
-def test_import_is_idempotent_and_inactive():
+def test_import_is_idempotent_and_inactive(tmp_path: Path):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     Handler.workflows.clear()
     Handler.counter = 0
-    MAPPING.unlink(missing_ok=True)
+    mapping = tmp_path / "mapping.json"
     try:
-        first = run_import(port, True)
+        first = run_import(port, True, mapping)
         assert first.returncode == 0, first.stderr
         assert len(Handler.workflows) == 13, len(Handler.workflows)
         assert all(w["active"] is False for w in Handler.workflows.values())
@@ -80,7 +86,7 @@ def test_import_is_idempotent_and_inactive():
         blob = json.dumps(orchestrator["nodes"])
         assert "__SUB_" not in blob and "__CALLBACK_HELPER__" not in blob
 
-        second = run_import(port, True)
+        second = run_import(port, True, mapping)
         assert second.returncode == 0, second.stderr
         assert len(Handler.workflows) == 13, len(Handler.workflows)
         assert "0 workflow(s)" in second.stdout, second.stdout

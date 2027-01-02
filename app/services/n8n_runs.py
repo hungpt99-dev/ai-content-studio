@@ -22,12 +22,13 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..config import N8N_BASE_URL, N8N_CALLBACK_SECRET, N8N_RUN_WEBHOOK, N8N_WEBHOOK_SECRET
+from ..config import N8N_BASE_URL, N8N_CALLBACK_SECRET, N8N_RUN_WEBHOOK, N8N_WEBHOOK_SECRET, RENDERS_DIR
 from ..models import (
     ApprovalRecord,
     ContentItem,
@@ -35,6 +36,8 @@ from ..models import (
     MediaAsset,
     Project,
     ProjectMember,
+    QCReport,
+    Template,
     User,
     VideoVersion,
     utcnow,
@@ -177,34 +180,71 @@ def _invalidate_approvals(db: Session, content_id: uuid.UUID, reason: str) -> in
 
 def _register_video(db: Session, run: ProductionRun, content: ContentItem, output: dict[str, Any]) -> VideoVersion | None:
     path = output.get("video_path") or output.get("file") or output.get("output_path")
-    if not path or not str(path).startswith("/opt/top5-render/renders/"):
+    if not path:
+        return None
+    try:
+        resolved = Path(str(path)).resolve()
+        renders_root = RENDERS_DIR.resolve()
+        if resolved == renders_root or renders_root not in resolved.parents:
+            return None
+    except (OSError, ValueError):
         return None
     if not os.path.exists(str(path)):
         return None
     meta = probe_media(str(path))
     render_hash = output.get("render_hash") or hashlib.sha256(open(str(path), "rb").read()).hexdigest()
+    existing_video = db.scalar(
+        select(VideoVersion)
+        .where(VideoVersion.content_id == content.id, VideoVersion.render_hash == render_hash)
+        .order_by(VideoVersion.version.desc())
+        .limit(1)
+    )
+    if existing_video is not None:
+        run.content_version_id = existing_video.content_version_id
+        return existing_video
     current = _ensure_content_version(db, content)
     next_version = current.version + 1
+    content_template_id = (
+        run.template_id
+        if run.template_id is not None and db.get(Template, run.template_id) is not None
+        else None
+    )
     cv = ContentVersion(
         content_id=content.id, version=next_version, status="READY_FOR_REVIEW",
         script=current.script, storyboard=current.storyboard, research=current.research, assets=current.assets,
-        template_id=run.template_id, render_hash=render_hash, render_status="rendered",
+        template_id=content_template_id, render_hash=render_hash, render_status="rendered",
         qc_status="passed" if output.get("qc_pass") else "failed",
         qc_report=output.get("qc") or {}, created_by=run.requested_by,
         changed_fields=["render", "n8n_callback"],
     )
     db.add(cv)
     db.flush()
+    try:
+        filesize = os.path.getsize(str(path))
+    except OSError:
+        filesize = None
     video = VideoVersion(
         content_id=content.id, content_version_id=cv.id, version=next_version,
         render_job_id=None, storage_path=str(path), mime_type="video/mp4",
         width=output.get("width") or meta.get("width"), height=output.get("height") or meta.get("height"),
         duration_seconds=output.get("duration_seconds") or meta.get("duration_seconds"),
+        filesize_bytes=filesize,
         render_hash=render_hash, template_version=run.template_version,
         status="ready" if output.get("qc_pass") else "failed",
     )
     db.add(video)
     db.flush()
+    qc_payload = output.get("qc") if isinstance(output.get("qc"), dict) else {}
+    db.add(QCReport(
+        video_version_id=video.id,
+        status="passed" if output.get("qc_pass") else "failed",
+        checks=qc_payload.get("checks") if isinstance(qc_payload.get("checks"), dict) else qc_payload,
+        summary=(
+            "Automated QC passed: resolution, duration, audio stream and captions."
+            if output.get("qc_pass") else
+            "; ".join(str(x) for x in (qc_payload.get("failures") or ["Automated QC failed"]))
+        ),
+    ))
     # Reuse the media-asset pattern used by the render worker.
     asset = db.scalar(select(MediaAsset).where(MediaAsset.storage_path == str(path)))
     if asset is None:
@@ -226,22 +266,26 @@ def _register_video(db: Session, run: ProductionRun, content: ContentItem, outpu
 
 def _apply_content_outputs(db: Session, run: ProductionRun, step_key: str, output: dict[str, Any]) -> None:
     """Persist script/storyboard/assets outputs onto the current content version."""
-    if step_key not in {"script", "storyboard", "assets"}:
-        return
     content = db.get(ContentItem, run.content_id)
     if content is None:
         return
     cv = _ensure_content_version(db, content)
     changed = list(cv.changed_fields or [])
-    if step_key == "script" and isinstance(output.get("script"), dict):
+    apply_script = step_key in {"script", "render", "render_video"}
+    apply_storyboard = step_key in {"storyboard", "render", "render_video"}
+    apply_assets = step_key in {"assets", "render", "render_video"}
+    if apply_script and isinstance(output.get("script"), dict) and output["script"]:
         cv.script = output["script"]
-        changed.append("script")
-    if step_key == "storyboard" and isinstance(output.get("storyboard"), dict):
+        if "script" not in changed:
+            changed.append("script")
+    if apply_storyboard and isinstance(output.get("storyboard"), dict) and output["storyboard"]:
         cv.storyboard = output["storyboard"]
-        changed.append("storyboard")
-    if step_key == "assets" and isinstance(output.get("assets"), list):
+        if "storyboard" not in changed:
+            changed.append("storyboard")
+    if apply_assets and isinstance(output.get("assets"), list) and output["assets"]:
         cv.assets = output["assets"]
-        changed.append("assets")
+        if "assets" not in changed:
+            changed.append("assets")
     if changed:
         cv.changed_fields = changed
         db.flush()
@@ -273,9 +317,56 @@ def _process_step(db: Session, run: ProductionRun, payload: dict[str, Any]) -> N
         if str(step_key) in {"render", "render_video"} and output.get("video_path"):
             content = db.get(ContentItem, run.content_id)
             if content is not None:
+                _apply_content_outputs(db, run, str(step_key), output)
                 video = _register_video(db, run, content, output)
                 if video is not None:
                     row.output_data = {**output, "video_version_id": str(video.id), "video_version": video.version}
+                    now = _utcnow()
+                    upstream = db.scalars(
+                        select(ProductionRunStep).where(
+                            ProductionRunStep.run_id == run.id,
+                            ProductionRunStep.attempt == run.attempt,
+                            ProductionRunStep.step_key.in_(["analyze", "research", "script", "assets", "storyboard", "tts"]),
+                            ProductionRunStep.status.in_(["pending", "running"]),
+                        )
+                    ).all()
+                    for up in upstream:
+                        up.status = "succeeded"
+                        up.started_at = up.started_at or now
+                        up.finished_at = now
+                        up.error = None
+                        if up.step_key == "script" and isinstance(output.get("script"), dict):
+                            up.output_data = {"script": output["script"]}
+                        elif up.step_key == "storyboard" and isinstance(output.get("storyboard"), dict):
+                            up.output_data = {"storyboard": output["storyboard"]}
+                        elif up.step_key == "assets" and isinstance(output.get("assets"), list):
+                            up.output_data = {"assets": output["assets"]}
+                        elif up.step_key == "tts":
+                            up.output_data = {
+                                "tts_status": output.get("tts_status"),
+                                "audio_path": output.get("audio_path"),
+                            }
+                    qc_step = db.scalar(
+                        select(ProductionRunStep).where(
+                            ProductionRunStep.run_id == run.id,
+                            ProductionRunStep.attempt == run.attempt,
+                            ProductionRunStep.step_key == "qc",
+                        )
+                    )
+                    if qc_step is not None and qc_step.status == "pending":
+                        qc_passed = bool(output.get("qc_pass"))
+                        qc_step.status = "succeeded" if qc_passed else "failed"
+                        qc_step.started_at = qc_step.started_at or now
+                        qc_step.finished_at = now
+                        qc_step.output_data = {
+                            "qc_pass": qc_passed,
+                            "qc": output.get("qc") or {},
+                        }
+                        if not qc_passed:
+                            qc_step.error = "renderer QC failed"
+                            _set_status(run, "failed")
+                            run.error = "renderer QC failed"
+                            run.finished_at = now
     elif status in ("failed", "error"):
         row.status = "failed"
         row.error = str(error or "step failed")[:2000]
@@ -330,6 +421,7 @@ def apply_callback(db: Session, run: ProductionRun, payload: dict[str, Any], *, 
                 run.error = str(payload.get("error") or "step failed")[:2000]
                 run.finished_at = _utcnow()
         elif event == "approval.requested":
+            _process_step(db, run, {**payload, "status": payload.get("status") or "waiting"})
             _set_status(run, "awaiting_approval")
             run.current_step = payload.get("step_key") or run.current_step
         elif event == "approval.resolved":

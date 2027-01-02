@@ -14,6 +14,7 @@ import httpx
 from sqlalchemy import select
 
 from ..models import WebhookDelivery, WebhookEndpoint, utcnow
+from ..security import decrypt_secret
 
 
 def _blocked_host(host: str | None) -> bool:
@@ -28,7 +29,9 @@ def _blocked_host(host: str | None) -> bool:
             addr = __import__("ipaddress").ip_address(info[4][0])
         except ValueError:
             return True
-        if addr.is_loopback and os.environ.get("AI_STUDIO_WEBHOOK_ALLOW_LOOPBACK") != "true":
+        if addr.is_loopback:
+            if os.environ.get("AI_STUDIO_WEBHOOK_ALLOW_LOOPBACK") == "true":
+                continue
             return True
         if addr.is_link_local or addr.is_multicast or addr.is_reserved or addr.is_unspecified:
             return True
@@ -66,9 +69,13 @@ def _deliver(db, delivery: WebhookDelivery, max_attempts: int) -> None:
         db.commit()
         return
     body = json.dumps(delivery.payload, sort_keys=True).encode()
+    try:
+        signing_secret = decrypt_secret(endpoint.secret)
+    except Exception:
+        signing_secret = endpoint.secret
     headers = {"X-AI-Studio-Event": delivery.event,
               "X-AI-Studio-Delivery": str(delivery.id),
-              "X-AI-Studio-Signature": sign(endpoint.secret, body)}
+              "X-AI-Studio-Signature": sign(signing_secret, body)}
     delivery.attempts = (delivery.attempts or 0) + 1
     try:
         import httpx

@@ -10,7 +10,7 @@
         0
       ],
       "parameters": {},
-      "id": "489854218191749886"
+      "id": "3312254775683267465"
     },
     {
       "name": "Record failure",
@@ -21,27 +21,32 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nreturn [{ json: {\n  event: 'run.failed',\n  run_id: $json.run_id || $json.execution?.workflowData?.[0]?.run_id || '',\n  attempt: 1,\n  step_key: 'error',\n  status: 'failed',\n  error: $json.error?.message || 'Workflow error',\n  callback_url: $json.callback_url || '',\n}}];\n",
+        "jsCode": "\nconst data = $json || {};\nconst run_id = data.run_id || data.execution?.workflowData?.[0]?.run_id || '';\nreturn [{ json: {\n  event: 'run.failed',\n  payload: {\n    event: 'run.failed', run_id, attempt: 1, step_key: 'error', status: 'failed',\n    delivery_id: `${run_id || 'run'}-error-${Date.now()}`,\n    error: data.error?.message || 'Workflow error',\n  },\n  callback_url: data.callback_url || '',\n}}];\n",
         "mode": "runOnceForAllItems"
       },
-      "id": "4706649559651819332"
+      "id": "16968679826699442560"
     },
     {
       "name": "Callback",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 4.2,
+      "typeVersion": 1.4,
       "position": [
         460,
         0
       ],
       "parameters": {
-        "workflowId": "__CALLBACK_HELPER__",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__CALLBACK_HELPER__"
+        },
         "workflowName": "",
-        "resolveFixedData": false,
-        "outputData": "first",
-        "options": {}
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "2177777198658944669"
+      "id": "6847281179531500807"
     }
   ],
   "connections": {
@@ -71,7 +76,7 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromOwner"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": {},
   "pinData": {},

@@ -381,7 +381,7 @@ write_env() {
     "$SCRIPT_DIR/deploy/scripts/generate-secrets.sh" --output "$secrets" --reuse >/dev/null
   fi
   local key
-  for key in STUDIO_SECRET_KEY STUDIO_ENCRYPTION_KEY STUDIO_ADMIN_PASSWORD STUDIO_MANAGER_PASSWORD POSTGRES_PASSWORD N8N_ENCRYPTION_KEY RENDERER_TOKEN; do
+  for key in STUDIO_SECRET_KEY STUDIO_ENCRYPTION_KEY STUDIO_ADMIN_PASSWORD STUDIO_MANAGER_PASSWORD POSTGRES_PASSWORD N8N_ENCRYPTION_KEY RENDERER_TOKEN N8N_WEBHOOK_SECRET N8N_CALLBACK_SECRET; do
     grep -qE "^${key}=.+" "$secrets" || die "secrets file $secrets is missing $key; refusing to continue."
   done
   set -a
@@ -422,6 +422,8 @@ write_env() {
     printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
     printf 'N8N_ENCRYPTION_KEY=%s\n' "$N8N_ENCRYPTION_KEY"
     printf 'RENDERER_TOKEN=%s\n' "$token_value"
+    printf 'N8N_WEBHOOK_SECRET=%s\n' "$N8N_WEBHOOK_SECRET"
+    printf 'N8N_CALLBACK_SECRET=%s\n' "$N8N_CALLBACK_SECRET"
     printf 'DATABASE_URL=%s\n' "$db_url"
     printf 'N8N_BASE_URL=%s\n' "$n8n_url"
     printf 'N8N_SQLITE=/var/lib/n8n/database.sqlite\n'

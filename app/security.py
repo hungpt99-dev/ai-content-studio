@@ -54,9 +54,23 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def _cipher() -> AESGCM:
-    key = base64.b64decode(ENCRYPTION_KEY)
+    raw = (ENCRYPTION_KEY or "").strip()
+    key = b""
+    try:
+        key = base64.b64decode(raw, validate=True)
+    except Exception:
+        key = b""
+    if len(key) != 32 and len(raw) == 64:
+        # Legacy installer versions generated a 64-char hex key; keep existing
+        # installs decrypting without silently rotating their key.
+        try:
+            candidate = bytes.fromhex(raw)
+            if len(candidate) == 32:
+                key = candidate
+        except ValueError:
+            pass
     if len(key) != 32:
-        raise RuntimeError("STUDIO_ENCRYPTION_KEY must be 32 bytes base64-encoded")
+        raise RuntimeError("STUDIO_ENCRYPTION_KEY must be 32 bytes base64-encoded (or legacy 64 hex chars)")
     return AESGCM(key)
 
 
